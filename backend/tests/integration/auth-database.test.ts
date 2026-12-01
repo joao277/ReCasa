@@ -14,6 +14,7 @@ function createTestEmail() {
 async function registerTestUser(email: string) {
   return request(app)
     .post("/api/auth/register")
+    .set("Origin", "http://localhost:5173")
     .send({
       name: "Usuário de Teste",
       email,
@@ -69,6 +70,7 @@ describe("Autenticação com PostgreSQL", () => {
 
     const loginResponse = await agent
       .post("/api/auth/login")
+      .set("Origin", "http://localhost:5173")
       .send({
         email,
         password: "senha123456",
@@ -96,6 +98,7 @@ describe("Autenticação com PostgreSQL", () => {
 
     const response = await request(app)
       .post("/api/auth/login")
+      .set("Origin", "http://localhost:5173")
       .send({
         email,
         password: "senha-incorreta",
@@ -107,7 +110,7 @@ describe("Autenticação com PostgreSQL", () => {
   });
 
   it("impede acesso à rota protegida sem autenticação", async () => {
-    const response = await request(app).get("/api/auth/me");
+    const response = await request(app).get("/api/auth/me").set("Origin", "http://localhost:5173");
 
     expect(response.status).toBe(401);
     expect(response.body.status).toBe("error");
@@ -123,12 +126,13 @@ describe("Autenticação com PostgreSQL", () => {
 
     await agent
       .post("/api/auth/login")
+      .set("Origin", "http://localhost:5173")
       .send({
         email,
         password: "senha123456",
       });
 
-    const logoutResponse = await agent.post("/api/auth/logout");
+    const logoutResponse = await agent.post("/api/auth/logout").set("Origin", "http://localhost:5173");
 
     expect(logoutResponse.status).toBe(200);
     expect(logoutResponse.body.status).toBe("success");

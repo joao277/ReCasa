@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "./pagination.schema.js";
+import { moneySchema } from "./money.schema.js";
 
 const productImagesSchema = z
   .array(
@@ -30,12 +31,8 @@ export const createProductSchema = z.object({
     .trim()
     .min(1, "A descrição do produto é obrigatória."),
 
-  price: z
-    .number({
-      error: "O preço deve ser um número.",
-    })
-    .positive("O preço deve ser maior que zero."),
-
+  price: moneySchema,
+  
   condition: z.enum(["EXCELLENT", "GOOD", "FAIR"], {
     error: "A condição do produto é inválida.",
   }),

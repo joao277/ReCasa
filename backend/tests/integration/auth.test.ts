@@ -6,6 +6,7 @@ describe("POST /api/auth/register", () => {
   it("retorna 400 quando os dados obrigatórios não são informados", async () => {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://localhost:5173")
       .send({});
 
     expect(response.status).toBe(400);
@@ -23,6 +24,7 @@ describe("POST /api/auth/register", () => {
   it("retorna 400 quando o e-mail é inválido", async () => {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://localhost:5173")
       .send({
         name: "Usuário Teste",
         email: "email-invalido",
@@ -42,6 +44,7 @@ describe("POST /api/auth/register", () => {
   it("retorna 400 quando a senha possui menos de 8 caracteres", async () => {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://localhost:5173")
       .send({
         name: "Usuário Teste",
         email: "teste@example.com",
@@ -62,6 +65,7 @@ describe("POST /api/auth/login", () => {
   it("retorna 400 quando os dados de login são inválidos", async () => {
     const response = await request(app)
       .post("/api/auth/login")
+      .set("Origin", "http://localhost:5173")
       .send({
         email: "email-invalido",
         password: "",

@@ -19,7 +19,11 @@ export function apiRequest(
           ? client.patch(path)
           : client.delete(path);
 
-  return cookie
-    ? test.set("Cookie", cookie)
-    : test;
+  test.set("Origin", "http://localhost:5173");
+
+  if (cookie) {
+    test.set("Cookie", cookie);
+  }
+
+  return test;
 }

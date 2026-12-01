@@ -189,6 +189,58 @@ describe("Produtos - integração", () => {
 
       expect(response.status).toBe(400);
     });
+
+    it("rejeita preço com mais de duas casas decimais", async () => {
+      const { cookie } = await createAdminSession();
+
+      const response = await apiRequest(
+        "post",
+        "/api/products",
+        cookie
+      ).send({
+        name: `${productPrefix} Preço Inválido`,
+        description: "Descrição.",
+        price: 10.999,
+        condition: "GOOD",
+      });
+
+      expect(response.status).toBe(400);
+    });
+
+    it("rejeita preço acima do limite do banco", async () => {
+      const { cookie } = await createAdminSession();
+
+      const response = await apiRequest(
+        "post",
+        "/api/products",
+        cookie
+      ).send({
+        name: `${productPrefix} Preço Muito Alto`,
+        description: "Descrição.",
+        price: 100_000_000,
+        condition: "GOOD",
+      });
+
+      expect(response.status).toBe(400);
+    });
+
+    it("aceita preço com duas casas decimais", async () => {
+      const { cookie } = await createAdminSession();
+
+      const response = await apiRequest(
+        "post",
+        "/api/products",
+        cookie
+      ).send({
+        name: `${productPrefix} Preço Válido`,
+        description: "Descrição.",
+        price: 599.90,
+        condition: "GOOD",
+      });
+
+      expect(response.status).toBe(201);
+      expect(Number(response.body.price)).toBe(599.90);
+    });
   });
 
   describe("Listagem e catálogo", () => {
@@ -446,6 +498,24 @@ describe("Produtos - integração", () => {
       });
 
       expect(response.status).toBe(409);
+    });
+
+    it("rejeita atualização com preço acima de duas casas decimais", async () => {
+      const { cookie } = await createAdminSession();
+
+      const product = await createProduct({
+        name: `${productPrefix} Preço Atualização`,
+      });
+
+      const response = await apiRequest(
+        "patch",
+        `/api/products/${product.id}`,
+        cookie
+      ).send({
+        price: 15.999,
+      });
+
+      expect(response.status).toBe(400);
     });
   });
 

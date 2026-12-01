@@ -29,3 +29,4 @@ process.env.JWT_SECRET =
 
 process.env.JWT_EXPIRES_IN = "15m";
 process.env.COOKIE_SECURE = "false";
+process.env.JUNTOS_SEFAZ_TOKEN = "vitest-gateway-token";
