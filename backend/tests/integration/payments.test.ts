@@ -576,5 +576,136 @@ describe("Pagamentos - integração", () => {
 
       expect(updatedProduct?.status).toBe("AVAILABLE");
     });
+
+    it("impede duas ações simultâneas no mesmo pagamento", async () => {
+      const admin = await createAdminSession();
+      const customer = await createCustomerSession();
+      const { order } = await createTestOrder(customer.cookie);
+
+      const paymentResponse = await createPixPayment(
+        customer.cookie,
+        order.id,
+      );
+
+      const paymentId = paymentResponse.body.data.id;
+
+      let notifyGatewayStarted!: () => void;
+      const gatewayStarted = new Promise<void>((resolve) => {
+        notifyGatewayStarted = resolve;
+      });
+
+      let releaseGateway!: (response: Response) => void;
+      const gatewayGate = new Promise<Response>((resolve) => {
+        releaseGateway = resolve;
+      });
+
+      vi.mocked(fetch).mockImplementationOnce(async () => {
+        notifyGatewayStarted();
+        return gatewayGate;
+      });
+
+      const firstRequest = apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "approve",
+      }).then((response) => response);
+
+      await gatewayStarted;
+
+      const secondResponse = await apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "approve",
+      });
+
+      expect(secondResponse.status).toBe(409);
+
+      releaseGateway(
+        new Response(
+          JSON.stringify({
+            id: paymentResponse.body.data.gatewayId,
+            status: "approved",
+            environment: "test",
+            simulated: true,
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+
+      const firstResponse = await firstRequest;
+
+      expect(firstResponse.status).toBe(200);
+      expect(firstResponse.body.data.status).toBe("APPROVED");
+
+      const paymentCount = await prisma.payment.count({
+        where: { orderId: order.id },
+      });
+
+      expect(paymentCount).toBe(1);
+    });
+
+    it("mantém o pagamento em PROCESSING quando a aprovação local não pode ser concluída", async () => {
+      const admin = await createAdminSession();
+      const customer = await createCustomerSession();
+      const { product, order } = await createTestOrder(
+        customer.cookie,
+      );
+
+      const paymentResponse = await createPixPayment(
+        customer.cookie,
+        order.id,
+      );
+
+      const paymentId = paymentResponse.body.data.id;
+
+      // Simula uma inconsistência externa:
+      // o produto deixou de estar reservado antes da aprovação local.
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { status: "AVAILABLE" },
+      });
+
+      const response = await apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "approve",
+      });
+
+      expect(response.status).toBe(409);
+
+      const updatedPayment = await prisma.payment.findUnique({
+        where: { id: paymentId },
+      });
+
+      const updatedOrder = await prisma.order.findUnique({
+        where: { id: order.id },
+      });
+
+      const updatedProduct = await prisma.product.findUnique({
+        where: { id: product.id },
+      });
+
+      expect(updatedPayment?.status).toBe("PROCESSING");
+      expect(updatedOrder?.status).toBe("PENDING");
+      expect(updatedProduct?.status).toBe("AVAILABLE");
+
+      const event = await prisma.paymentEvent.findFirst({
+        where: {
+          paymentId,
+          type: "GATEWAY_ACTION_PERSISTENCE_FAILED",
+        },
+      });
+
+      expect(event).not.toBeNull();
+    });
   });
 });

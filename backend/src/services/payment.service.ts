@@ -508,7 +508,24 @@ export async function simulatePayment(
     );
   }
 
-  let gatewayResponse;
+  const reservation = await prisma.payment.updateMany({
+    where: {
+      id: payment.id,
+      status: PaymentStatus.PENDING,
+    },
+    data: {
+      status: PaymentStatus.PROCESSING,
+    },
+  });
+
+  if (reservation.count !== 1) {
+    throw new AppError(
+      "Este pagamento já está sendo processado ou não está mais disponível.",
+      409,
+    );
+  }
+
+  let gatewayResponse: Awaited<ReturnType<typeof simulateGatewayAction>>;
 
   try {
     gatewayResponse = await simulateGatewayAction(
@@ -516,62 +533,49 @@ export async function simulatePayment(
       action,
     );
   } catch (error) {
-    if (error instanceof GatewayRequestError) {
-      if (error.outcome === "UNKNOWN") {
-        await prisma.$transaction(async (tx) => {
-          await tx.payment.update({
-            where: { id: payment.id },
-            data: { status: PaymentStatus.PROCESSING },
-          });
+    const unknown =
+      error instanceof GatewayRequestError &&
+      error.outcome === "UNKNOWN";
 
-          await createPaymentEvent(
-            tx,
-            payment.id,
-            "GATEWAY_ACTION_RESULT_UNKNOWN",
-            "O resultado da ação administrativa não pôde ser confirmado pelo gateway.",
-            {
-              action,
-              httpStatus: error.httpStatus ?? null,
-            },
-          );
-        });
-      } else {
-        await prisma.paymentEvent.create({
+    await prisma.$transaction(async (tx) => {
+      if (!unknown) {
+        await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PROCESSING,
+          },
           data: {
-            paymentId: payment.id,
-            type: "GATEWAY_ACTION_REJECTED",
-            description: error.message,
-            metadata: {
-              action,
-              outcome: error.outcome,
-              httpStatus: error.httpStatus ?? null,
-            },
+            status: PaymentStatus.PENDING,
           },
         });
       }
 
+      await prisma.paymentEvent.create({
+        data: {
+          paymentId: payment.id,
+          type: "GATEWAY_UNEXPECTED_RESPONSE",
+          description:
+            "O gateway retornou uma resposta diferente da esperada. O pagamento foi mantido em processamento para verificação.",
+          metadata: {
+            action,
+            gatewayId: gatewayResponse.id,
+            gatewayStatus: gatewayResponse.status,
+            expectedStatus: expectedStatus.toLowerCase(),
+          },
+        },
+      });
+    });
+
+    if (error instanceof GatewayRequestError) {
       throw new AppError(
         error.outcome === "NOT_SENT"
           ? "O serviço de pagamento não está configurado corretamente."
-          : "Não foi possível concluir a ação no gateway.",
+          : error.outcome === "REJECTED"
+            ? "O gateway rejeitou a ação solicitada."
+            : "Não foi possível confirmar o resultado da ação no gateway.",
         getGatewayErrorStatus(error),
       );
     }
-
-    await prisma.$transaction(async (tx) => {
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.PROCESSING },
-      });
-
-      await createPaymentEvent(
-        tx,
-        payment.id,
-        "GATEWAY_ACTION_RESULT_UNKNOWN",
-        "Ocorreu um erro inesperado durante a ação administrativa. O resultado precisa ser verificado.",
-        { action },
-      );
-    });
 
     throw new AppError(
       "Não foi possível confirmar o resultado da ação no gateway.",
@@ -579,31 +583,25 @@ export async function simulatePayment(
     );
   }
 
+  // 4. Confere se o gateway respondeu exatamente o esperado.
   const expectedStatus = allowedTransitions[action];
 
   if (
     gatewayResponse.id !== payment.gatewayId ||
     gatewayResponse.status !== expectedStatus.toLowerCase()
   ) {
-    await prisma.$transaction(async (tx) => {
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.PROCESSING },
-      });
-
-      await createPaymentEvent(
-        tx,
-        payment.id,
-        "GATEWAY_UNEXPECTED_RESPONSE",
-        "O gateway retornou uma resposta diferente da esperada para a ação solicitada.",
-        {
-          action,
-          gatewayId: gatewayResponse.id,
-          gatewayStatus: gatewayResponse.status,
-          expectedStatus: expectedStatus.toLowerCase(),
-        },
-      );
-    });
+    await createPaymentEvent(
+      prisma,
+      payment.id,
+      "GATEWAY_UNEXPECTED_RESPONSE",
+      "O gateway retornou uma resposta diferente da esperada. O pagamento foi mantido em processamento para verificação.",
+      {
+        action,
+        gatewayId: gatewayResponse.id,
+        gatewayStatus: gatewayResponse.status,
+        expectedStatus: expectedStatus.toLowerCase(),
+      },
+    );
 
     throw new AppError(
       "O gateway retornou uma resposta inesperada. O pagamento precisa ser verificado.",
@@ -611,17 +609,99 @@ export async function simulatePayment(
     );
   }
 
+  // 5. Persiste o resultado e atualiza os dados relacionados
+  // dentro de uma única transação.
   try {
     return await prisma.$transaction(
       async (tx) => {
-        const updatedPayment = await tx.payment.update({
-          where: { id: payment.id },
+        const paymentUpdate = await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PROCESSING,
+          },
           data: {
             status: expectedStatus,
             gatewayStatus: gatewayResponse.status,
           },
-          select: paymentDetails,
         });
+
+        if (paymentUpdate.count !== 1) {
+          throw new AppError(
+            "O pagamento foi alterado durante o processamento.",
+            409,
+          );
+        }
+
+        // Confirma que o pedido ainda está pendente.
+        const order = await tx.order.findFirst({
+          where: {
+            id: payment.orderId,
+            status: OrderStatus.PENDING,
+          },
+          include: {
+            items: {
+              select: {
+                productId: true,
+              },
+            },
+          },
+        });
+
+        if (!order) {
+          throw new AppError(
+            "O pedido não está mais disponível para esta operação.",
+            409,
+          );
+        }
+
+        if (action === "approve") {
+          const now = new Date();
+
+          // O pedido precisa continuar dentro do prazo.
+          const orderUpdate = await tx.order.updateMany({
+            where: {
+              id: payment.orderId,
+              status: OrderStatus.PENDING,
+              expiresAt: {
+                gt: now,
+              },
+            },
+            data: {
+              status: OrderStatus.PAID,
+            },
+          });
+
+          if (orderUpdate.count !== 1) {
+            throw new AppError(
+              "O pedido expirou ou foi alterado durante a aprovação.",
+              409,
+            );
+          }
+
+          const productIds = order.items.map(
+            (item) => item.productId,
+          );
+
+          // Todos os produtos precisam continuar reservados.
+          const productUpdate = await tx.product.updateMany({
+            where: {
+              id: {
+                in: productIds,
+              },
+              status: ProductStatus.RESERVED,
+            },
+            data: {
+              status: ProductStatus.SOLD,
+            },
+          });
+
+          if (productUpdate.count !== productIds.length) {
+            throw new AppError(
+              "Nem todos os produtos do pedido estavam reservados. A aprovação local foi revertida.",
+              409,
+            );
+          }
+        }
 
         await createPaymentEvent(
           tx,
@@ -636,49 +716,59 @@ export async function simulatePayment(
           },
         );
 
-        if (action === "approve") {
-          await tx.order.update({
-            where: { id: payment.orderId },
-            data: { status: OrderStatus.PAID },
-          });
-
-          await tx.product.updateMany({
-            where: {
-              orderItems: {
-                some: {
-                  orderId: payment.orderId,
-                },
-              },
-              status: ProductStatus.RESERVED,
-            },
-            data: {
-              status: ProductStatus.SOLD,
-            },
-          });
-        }
-
-        return updatedPayment;
+        return tx.payment.findUniqueOrThrow({
+          where: { id: payment.id },
+          select: paymentDetails,
+        });
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       },
     );
-  } catch {
-    await prisma.paymentEvent.create({
-      data: {
-        paymentId: payment.id,
-        type: "GATEWAY_ACTION_PERSISTENCE_FAILED",
-        description:
-          "O gateway confirmou a ação, mas houve uma falha ao persistir o resultado localmente. É necessária reconciliação.",
-        metadata: {
-          action,
-          gatewayStatus: gatewayResponse.status,
+  } catch (error) {
+    // O gateway já confirmou a ação. Se a transação falhou,
+    // não podemos voltar o pagamento para PENDING.
+    // Ele permanece PROCESSING para verificação/reconciliação.
+    try {
+      await prisma.paymentEvent.create({
+        data: {
+          paymentId: payment.id,
+          type: "GATEWAY_ACTION_PERSISTENCE_FAILED",
+          description:
+            "O gateway confirmou a ação, mas não foi possível persistir o resultado localmente. O pagamento permanece em processamento e precisa ser verificado.",
+          metadata: {
+            action,
+            gatewayStatus: gatewayResponse.status,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Erro desconhecido",
+          },
         },
-      },
-    });
+      });
+    } catch {
+      // Não substituir o erro original caso o registro do evento também falhe.
+    }
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      throw new AppError(
+        "O gateway confirmou a ação, mas houve uma alteração simultânea no pedido. O pagamento precisa ser verificado.",
+        409,
+      );
+    }
+
+    if (error instanceof AppError) {
+      throw new AppError(
+        "O gateway confirmou a ação, mas não foi possível atualizar os dados locais. O pagamento precisa ser verificado.",
+        error.statusCode,
+      );
+    }
 
     throw new AppError(
-      "O gateway confirmou a ação, mas não foi possível atualizar o pagamento localmente. É necessária verificação.",
+      "O gateway confirmou a ação, mas não foi possível atualizar os dados locais. O pagamento precisa ser verificado.",
       500,
     );
   }
