@@ -1,33 +1,25 @@
 import type { Request, Response } from "express";
 import { registerUser, loginUser } from "../services/auth.service.js";
 import { prisma } from "../config/database.js";
+import { authCookieOptions, clearAuthCookieOptions } from "../config/auth-cookie.js";
+import { successResponse } from "../utils/http-response.js";
 
 export async function register(req: Request, res: Response) {
   const user = await registerUser(req.body);
 
-  return res.status(201).json({
-    status: "success",
-    message: "Usuário cadastrado com sucesso.",
-    data: user,
-  });
+  return res.status(201).json(
+    successResponse(user, "Usuário cadastrado com sucesso.")
+  );
 }
 
 export async function login(req: Request, res: Response) {
   const { token, user } = await loginUser(req.body);
 
-  res.cookie("recasa_token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 15 * 60 * 1000,
-    path: "/",
-  });
+  res.cookie("recasa_token", token, authCookieOptions);
 
-  return res.status(200).json({
-    status: "success",
-    message: "Login realizado com sucesso.",
-    data: user,
-  });
+  return res.status(200).json(
+    successResponse(user, "Login realizado com sucesso.")
+  );
 }
 
 export async function getMe(req: Request, res: Response) {
@@ -44,22 +36,15 @@ export async function getMe(req: Request, res: Response) {
     },
   });
 
-  return res.status(200).json({
-    status: "success",
-    data: user,
-  });
+  return res.status(200).json(
+    successResponse(user)
+  );
 }
 
 export async function logout(_req: Request, res: Response) {
-  res.clearCookie("recasa_token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  });
+  res.clearCookie("recasa_token", clearAuthCookieOptions);
 
-  return res.status(200).json({
-    status: "success",
-    message: "Logout realizado com sucesso.",
-  });
+  return res.status(200).json(
+    successResponse(null, "Logout realizado com sucesso.")
+  );
 }

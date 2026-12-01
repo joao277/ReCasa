@@ -2,23 +2,35 @@ import { prisma } from "../config/database.js";
 import type { CreateProductDTO, ListProductsQueryDTO, UpdateProductDTO } from "../schemas/product.schema.js";
 import { AppError } from "../utils/AppError.js";
 
+const productImagesInclude = {
+  images: {
+    orderBy: {
+      position: "asc" as const,
+    },
+  },
+};
+
 export async function listProducts({
   page,
   limit,
   search,
 }: ListProductsQueryDTO) {
-  const where = search
-    ? {
-        name: {
-          contains: search,
-          mode: "insensitive" as const,
-        },
-      }
-    : {};
+  const where = {
+    status: "AVAILABLE" as const,
+    ...(search
+      ? {
+          name: {
+            contains: search,
+            mode: "insensitive" as const,
+          },
+        }
+      : {}),
+  };
 
   const [products, totalItems] = await prisma.$transaction([
     prisma.product.findMany({
       where,
+      include: productImagesInclude,
       skip: (page - 1) * limit,
       take: limit,
       orderBy: {
@@ -41,19 +53,27 @@ export async function listProducts({
 }
 
 export async function createProduct(data: CreateProductDTO) {
+  const { images, ...productData } = data;
+
   return prisma.product.create({
     data: {
-      name: data.name,
-      description: data.description,
-      price: data.price,
-      condition: data.condition,
+      ...productData,
+      images: {
+        create: images.map((url, index) => ({
+          url,
+          position: index,
+          isMain: index === 0,
+        })),
+      },
     },
+    include: productImagesInclude,
   });
 }
 
 export async function getProductById(id: string) {
   const product = await prisma.product.findUnique({
     where: { id },
+    include: productImagesInclude,
   });
 
   if (!product) {
@@ -67,31 +87,56 @@ export async function updateProductById(
   id: string,
   data: UpdateProductDTO
 ) {
-  const result = await prisma.product.updateMany({
-    where: {
-      id,
-      status: "AVAILABLE",
-    },
-    data,
-  });
+  const { images, ...productData } = data;
 
-  if (result.count === 0) {
-    const product = await prisma.product.findUnique({
-      where: { id },
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.product.updateMany({
+      where: {
+        id,
+        status: "AVAILABLE",
+      },
+      data: {
+        ...productData,
+        updatedAt: new Date(),
+      },
     });
 
-    if (!product) {
-      throw new AppError("Produto não encontrado.", 404);
+    if (result.count === 0) {
+      const product = await tx.product.findUnique({
+        where: { id },
+      });
+
+      if (!product) {
+        throw new AppError("Produto não encontrado.", 404);
+      }
+
+      throw new AppError(
+        "Somente produtos disponíveis podem ser atualizados.",
+        409
+      );
     }
 
-    throw new AppError(
-      "Somente produtos disponíveis podem ser atualizados.",
-      409
-    );
-  }
+    if (images !== undefined) {
+      await tx.productImage.deleteMany({
+        where: { productId: id },
+      });
 
-  return prisma.product.findUniqueOrThrow({
-    where: { id },
+      if (images.length > 0) {
+        await tx.productImage.createMany({
+          data: images.map((url, index) => ({
+            productId: id,
+            url,
+            position: index,
+            isMain: index === 0,
+          })),
+        });
+      }
+    }
+
+    return tx.product.findUniqueOrThrow({
+      where: { id },
+      include: productImagesInclude,
+    });
   });
 }
 
