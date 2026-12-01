@@ -8,16 +8,17 @@ type ExpiredPayment = {
   gatewayId: string | null;
 };
 
-async function markPaymentProcessing(
-  paymentId: string,
-  type: string,
-  description: string,
-  metadata?: Prisma.InputJsonValue,
-) {
-  await prisma.$transaction(async (tx) => {
+async function expirePayment(
+  payment: ExpiredPayment,
+): Promise<boolean> {
+  if (!payment.gatewayId) {
+    return false;
+  }
+
+  const reservation = await prisma.$transaction(async (tx) => {
     const updated = await tx.payment.updateMany({
       where: {
-        id: paymentId,
+        id: payment.id,
         status: PaymentStatus.PENDING,
       },
       data: {
@@ -28,20 +29,18 @@ async function markPaymentProcessing(
     if (updated.count === 1) {
       await tx.paymentEvent.create({
         data: {
-          paymentId,
-          type,
-          description,
-          ...(metadata !== undefined && { metadata }),
+          paymentId: payment.id,
+          type: "AUTOMATIC_EXPIRATION_STARTED",
+          description:
+            "A solicitação de expiração automática foi iniciada no gateway.",
         },
       });
     }
-  });
-}
 
-async function expirePayment(
-  payment: ExpiredPayment,
-): Promise<boolean> {
-  if (!payment.gatewayId) {
+    return updated.count;
+  });
+
+  if (reservation !== 1) {
     return false;
   }
 
@@ -53,31 +52,45 @@ async function expirePayment(
       "expire",
     );
   } catch (error) {
-    if (
-      error instanceof GatewayRequestError &&
-      error.outcome !== "UNKNOWN"
-    ) {
-      await prisma.paymentEvent.create({
+    const outcome =
+      error instanceof GatewayRequestError
+        ? error.outcome
+        : "UNKNOWN";
+
+    const unknown = outcome === "UNKNOWN";
+
+    await prisma.$transaction(async (tx) => {
+      if (!unknown) {
+        await tx.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PROCESSING,
+          },
+          data: {
+            status: PaymentStatus.PENDING,
+          },
+        });
+      }
+
+      await tx.paymentEvent.create({
         data: {
           paymentId: payment.id,
-          type: "AUTOMATIC_EXPIRATION_REJECTED",
-          description:
-            "O gateway não confirmou a expiração automática do pagamento. O pedido continuará reservado.",
+          type: unknown
+            ? "AUTOMATIC_EXPIRATION_RESULT_UNKNOWN"
+            : "AUTOMATIC_EXPIRATION_REJECTED",
+          description: unknown
+            ? "Não foi possível confirmar a expiração do pagamento no gateway. O pagamento foi mantido em processamento e os produtos continuam reservados."
+            : "O gateway não confirmou a expiração automática do pagamento. O pagamento voltou para pendente e os produtos continuam reservados.",
           metadata: {
-            outcome: error.outcome,
-            httpStatus: error.httpStatus ?? null,
+            outcome,
+            httpStatus:
+              error instanceof GatewayRequestError
+                ? error.httpStatus ?? null
+                : null,
           },
         },
       });
-
-      return false;
-    }
-
-    await markPaymentProcessing(
-      payment.id,
-      "AUTOMATIC_EXPIRATION_RESULT_UNKNOWN",
-      "Não foi possível confirmar a expiração do pagamento no gateway. O pagamento foi mantido em processamento e os produtos continuam reservados.",
-    );
+    });
 
     return false;
   }
@@ -86,15 +99,18 @@ async function expirePayment(
     gatewayResponse.id !== payment.gatewayId ||
     gatewayResponse.status !== "expired"
   ) {
-    await markPaymentProcessing(
-      payment.id,
-      "AUTOMATIC_EXPIRATION_UNEXPECTED_RESPONSE",
-      "O gateway retornou uma resposta inesperada durante a expiração. É necessária verificação.",
-      {
-        gatewayId: gatewayResponse.id,
-        gatewayStatus: gatewayResponse.status,
+    await prisma.paymentEvent.create({
+      data: {
+        paymentId: payment.id,
+        type: "AUTOMATIC_EXPIRATION_UNEXPECTED_RESPONSE",
+        description:
+          "O gateway retornou uma resposta inesperada durante a expiração. O pagamento foi mantido em processamento e precisa ser verificado.",
+        metadata: {
+          gatewayId: gatewayResponse.id,
+          gatewayStatus: gatewayResponse.status,
+        },
       },
-    );
+    });
 
     return false;
   }
@@ -103,7 +119,7 @@ async function expirePayment(
     const updated = await tx.payment.updateMany({
       where: {
         id: payment.id,
-        status: PaymentStatus.PENDING,
+        status: PaymentStatus.PROCESSING,
       },
       data: {
         status: PaymentStatus.EXPIRED,
@@ -112,6 +128,18 @@ async function expirePayment(
     });
 
     if (updated.count !== 1) {
+      await tx.paymentEvent.create({
+        data: {
+          paymentId: payment.id,
+          type: "AUTOMATIC_EXPIRATION_STATE_CONFLICT",
+          description:
+            "A expiração foi confirmada pelo gateway, mas o estado local do pagamento foi alterado. É necessária verificação.",
+          metadata: {
+            gatewayStatus: gatewayResponse.status,
+          },
+        },
+      });
+
       return false;
     }
 
