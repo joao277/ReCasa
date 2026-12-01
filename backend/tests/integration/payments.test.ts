@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../src/config/database.js";
@@ -706,6 +707,124 @@ describe("Pagamentos - integração", () => {
       });
 
       expect(event).not.toBeNull();
+    });
+
+    it("impede nova simulação após pagamento recusado", async () => {
+      const admin = await createAdminSession();
+      const customer = await createCustomerSession();
+      const { product, order } = await createTestOrder(customer.cookie);
+
+      const paymentResponse = await createPixPayment(
+        customer.cookie,
+        order.id,
+      );
+
+      const paymentId = paymentResponse.body.data.id;
+
+      const firstResponse = await apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "decline",
+      });
+
+      expect(firstResponse.status).toBe(200);
+      expect(firstResponse.body.data.status).toBe("DECLINED");
+
+      const secondResponse = await apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "approve",
+      });
+
+      expect(secondResponse.status).toBe(409);
+
+      const updatedPayment = await prisma.payment.findUnique({
+        where: { id: paymentId },
+      });
+
+      const updatedOrder = await prisma.order.findUnique({
+        where: { id: order.id },
+      });
+
+      const updatedProduct = await prisma.product.findUnique({
+        where: { id: product.id },
+      });
+
+      expect(updatedPayment?.status).toBe("DECLINED");
+      expect(updatedOrder?.status).toBe("PENDING");
+      expect(updatedProduct?.status).toBe("RESERVED");
+    });
+
+    it("impede cancelar pedido enquanto existe pagamento pendente", async () => {
+      const customer = await createCustomerSession();
+      const { product, order } = await createTestOrder(customer.cookie);
+
+      await createPixPayment(customer.cookie, order.id);
+
+      const response = await apiRequest(
+        "patch",
+        `/api/orders/${order.id}/cancel`,
+        customer.cookie,
+      );
+
+      expect(response.status).toBe(409);
+
+      const updatedOrder = await prisma.order.findUnique({
+        where: { id: order.id },
+      });
+
+      const updatedProduct = await prisma.product.findUnique({
+        where: { id: product.id },
+      });
+
+      expect(updatedOrder?.status).toBe("PENDING");
+      expect(updatedProduct?.status).toBe("RESERVED");
+    });
+
+    it("impede cancelar pedido após pagamento aprovado", async () => {
+      const admin = await createAdminSession();
+      const customer = await createCustomerSession();
+      const { product, order } = await createTestOrder(customer.cookie);
+
+      const paymentResponse = await createPixPayment(
+        customer.cookie,
+        order.id,
+      );
+
+      const paymentId = paymentResponse.body.data.id;
+
+      const approvalResponse = await apiRequest(
+        "post",
+        `/api/payments/${paymentId}/simulate`,
+        admin.cookie,
+      ).send({
+        action: "approve",
+      });
+
+      expect(approvalResponse.status).toBe(200);
+
+      const cancellationResponse = await apiRequest(
+        "patch",
+        `/api/orders/${order.id}/cancel`,
+        customer.cookie,
+      );
+
+      expect(cancellationResponse.status).toBe(409);
+
+      const updatedOrder = await prisma.order.findUnique({
+        where: { id: order.id },
+      });
+
+      const updatedProduct = await prisma.product.findUnique({
+        where: { id: product.id },
+      });
+
+      expect(updatedOrder?.status).toBe("PAID");
+      expect(updatedProduct?.status).toBe("SOLD");
     });
   });
 });

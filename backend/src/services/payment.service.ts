@@ -255,7 +255,10 @@ export async function createPixPayment(
 
       const updatedPayment = await prisma.$transaction(async (tx) => {
         const updated = await tx.payment.update({
-          where: { id: payment.id },
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PROCESSING,
+          },
           data: {
             status: failed
               ? PaymentStatus.FAILED
@@ -299,7 +302,10 @@ export async function createPixPayment(
 
     await prisma.$transaction(async (tx) => {
       await tx.payment.update({
-        where: { id: payment.id },
+        where: {
+          id: payment.id,
+          status: PaymentStatus.PROCESSING,
+        },
         data: { status: PaymentStatus.PROCESSING },
       });
 
@@ -325,7 +331,10 @@ export async function createPixPayment(
   ) {
     await prisma.$transaction(async (tx) => {
       await tx.payment.update({
-        where: { id: payment.id },
+        where: {
+          id: payment.id,
+          status: PaymentStatus.PROCESSING,
+        },
         data: {
           gatewayId: gatewayPayment.id,
           gatewayStatus,
@@ -377,7 +386,10 @@ export async function createPixPayment(
   try {
     return await prisma.$transaction(async (tx) => {
       const updatedPayment = await tx.payment.update({
-        where: { id: payment.id },
+        where: {
+          id: payment.id,
+          status: PaymentStatus.PROCESSING,
+        },
         data: {
           gatewayId: gatewayPayment.id,
           gatewayStatus,
