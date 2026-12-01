@@ -17,7 +17,9 @@ async function runExpirationJob() {
 
     if (
       result.expiredOrders > 0 ||
-      result.expiredPayments > 0
+      result.expiredPayments > 0 ||
+      result.failedOrders > 0 ||
+      result.failedPayments > 0
     ) {
       console.log(
         "[Order Expiration]",

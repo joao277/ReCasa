@@ -12,6 +12,29 @@ async function expirePayment(
   payment: ExpiredPayment,
 ): Promise<boolean> {
   if (!payment.gatewayId) {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: PaymentStatus.PENDING,
+        },
+        data: {
+          status: PaymentStatus.PROCESSING,
+        },
+      });
+
+      if (updated.count === 1) {
+        await tx.paymentEvent.create({
+          data: {
+            paymentId: payment.id,
+            type: "AUTOMATIC_EXPIRATION_MISSING_GATEWAY_ID",
+            description:
+              "O pagamento não possui identificação no gateway. Foi mantido em processamento para verificação manual.",
+          },
+        });
+      }
+    });
+
     return false;
   }
 
@@ -287,6 +310,8 @@ export async function expirePendingOrders() {
 
   let expiredOrders = 0;
   let expiredPayments = 0;
+  let failedOrders = 0;
+  let failedPayments = 0;
 
   for (const order of orders) {
     const hasUnresolvedPayment = order.payments.some(
@@ -304,10 +329,19 @@ export async function expirePendingOrders() {
     );
 
     for (const payment of pendingPayments) {
-      const expired = await expirePayment(payment);
+      try {
+        const expired = await expirePayment(payment);
 
-      if (expired) {
-        expiredPayments++;
+        if (expired) {
+          expiredPayments++;
+        }
+      } catch (error) {
+        failedPayments++;
+
+        console.error(
+          `[Order Expiration] Falha ao expirar pagamento ${payment.id}:`,
+          error,
+        );
       }
     }
 
@@ -321,14 +355,12 @@ export async function expirePendingOrders() {
         expiredOrders++;
       }
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2034"
-      ) {
-        continue;
-      }
+      failedOrders++;
 
-      throw error;
+      console.error(
+        `[Order Expiration] Falha ao expirar pedido ${order.id}:`,
+        error,
+      );
     }
   }
 
@@ -336,5 +368,7 @@ export async function expirePendingOrders() {
     checkedOrders: orders.length,
     expiredOrders,
     expiredPayments,
+    failedOrders,
+    failedPayments,
   };
 }

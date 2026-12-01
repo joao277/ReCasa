@@ -366,7 +366,7 @@ describe("Expiração automática de pedidos", () => {
     expect(event).not.toBeNull();
   });
 
-  it("não libera produto quando pagamento não possui identificação no gateway", async () => {
+  it("mantém em PROCESSING e registra evento quando pagamento não possui identificação no gateway", async () => {
     const { order, product, payment } = await createExpiredOrder(true, null);
 
     const result = await expirePendingOrders();
@@ -390,8 +390,68 @@ describe("Expiração automática de pedidos", () => {
     });
 
     expect(result.expiredOrders).toBe(0);
-    expect(updatedPayment?.status).toBe("PENDING");
+    expect(updatedPayment?.status).toBe("PROCESSING");
     expect(updatedOrder?.status).toBe("PENDING");
     expect(updatedProduct?.status).toBe("RESERVED");
+
+    const events = await prisma.paymentEvent.findMany({
+      where: {
+        paymentId: payment!.id,
+        type: "AUTOMATIC_EXPIRATION_MISSING_GATEWAY_ID",
+      },
+    });
+
+    expect(events).toHaveLength(1);
+
+    await expirePendingOrders();
+
+    const eventsAfterRetry = await prisma.paymentEvent.findMany({
+      where: {
+        paymentId: payment!.id,
+        type: "AUTOMATIC_EXPIRATION_MISSING_GATEWAY_ID",
+      },
+    });
+
+    expect(eventsAfterRetry).toHaveLength(1);
+  });
+
+  it("continua processando outros pedidos quando a liberação de um pedido falha", async () => {
+    const firstOrder = await createExpiredOrder();
+    const secondOrder = await createExpiredOrder();
+
+    await prisma.product.update({
+      where: {
+        id: firstOrder.product.id,
+      },
+      data: {
+        status: "AVAILABLE",
+      },
+    });
+
+    const result = await expirePendingOrders();
+
+    const firstUpdatedOrder = await prisma.order.findUnique({
+      where: {
+        id: firstOrder.order.id,
+      },
+    });
+
+    const secondUpdatedOrder = await prisma.order.findUnique({
+      where: {
+        id: secondOrder.order.id,
+      },
+    });
+
+    const secondUpdatedProduct = await prisma.product.findUnique({
+      where: {
+        id: secondOrder.product.id,
+      },
+    });
+
+    expect(result.failedOrders).toBe(1);
+    expect(result.expiredOrders).toBe(1);
+    expect(firstUpdatedOrder?.status).toBe("PENDING");
+    expect(secondUpdatedOrder?.status).toBe("EXPIRED");
+    expect(secondUpdatedProduct?.status).toBe("AVAILABLE");
   });
 });
