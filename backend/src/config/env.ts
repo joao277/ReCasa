@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -7,6 +8,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, "JWT_SECRET deve possuir pelo menos 32 caracteres."),
   JWT_EXPIRES_IN: z.string().regex(/^\d+(s|m|h|d)$/, "JWT_EXPIRES_IN deve usar s, m, h ou d.").default("15m"),
   FRONTEND_URLS: z.string().default("http://localhost:5173").transform((value) => value.split(",").map((url) => url.trim())).pipe(z.array(z.string().url())),
+  API_ORIGIN: z.string().url().optional(),
   COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
   COOKIE_SECURE: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   JUNTOS_SEFAZ_TOKEN: z.string().optional(),

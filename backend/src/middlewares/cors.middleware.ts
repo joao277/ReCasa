@@ -2,7 +2,10 @@ import cors from "cors";
 import { config } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
-const allowedOrigins = new Set(config.FRONTEND_URLS);
+const allowedOrigins = new Set([
+  ...config.FRONTEND_URLS,
+  config.API_ORIGIN ?? `http://localhost:${config.PORT}`,
+]);
 
 export const corsMiddleware = cors({
   origin(origin, callback) {
