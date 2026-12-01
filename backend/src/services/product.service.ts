@@ -1,6 +1,7 @@
 import { prisma } from "../config/database.js";
 import type { CreateProductDTO, ListProductsQueryDTO, UpdateProductDTO } from "../schemas/product.schema.js";
 import { AppError } from "../utils/AppError.js";
+import { createPaginatedResult, getPaginationParams } from "../utils/pagination.js";
 
 const productImagesInclude = {
   images: {
@@ -27,12 +28,14 @@ export async function listProducts({
       : {}),
   };
 
+  const { skip, take } = getPaginationParams(page, limit);
+
   const [products, totalItems] = await prisma.$transaction([
     prisma.product.findMany({
       where,
       include: productImagesInclude,
-      skip: (page - 1) * limit,
-      take: limit,
+      skip,
+      take,
       orderBy: {
         createdAt: "desc",
       },
@@ -41,15 +44,12 @@ export async function listProducts({
     prisma.product.count({ where }),
   ]);
 
-  return {
+  return createPaginatedResult(
     products,
-    pagination: {
-      page,
-      limit,
-      totalItems,
-      totalPages: Math.ceil(totalItems / limit),
-    },
-  };
+    totalItems,
+    page,
+    limit
+  );
 }
 
 export async function createProduct(data: CreateProductDTO) {

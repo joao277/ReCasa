@@ -9,7 +9,7 @@ export async function getProducts(req: Request, res: Response) {
 
   return res.status(200).json({
     status: "success",
-    data: result.products,
+    data: result.items,
     pagination: result.pagination,
   });
 }

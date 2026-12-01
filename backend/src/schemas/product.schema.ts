@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paginationQuerySchema } from "./pagination.schema.js";
 
 const productImagesSchema = z
   .array(
@@ -43,23 +44,12 @@ export const createProductSchema = z.object({
   images: productImagesSchema,
 });
 
-export const listProductsQuerySchema = z.object({
-  page: z.coerce
-    .number({ error: "Informe um número válido para a página." })
-    .int({ error: "A página deve ser um número inteiro." })
-    .min(1, { error: "A página deve ser maior ou igual a 1." })
-    .default(1),
-
-  limit: z.coerce
-    .number({ error: "Informe um número válido para o limite." })
-    .int({ error: "O limite deve ser um número inteiro." })
-    .min(1, { error: "O limite deve ser maior ou igual a 1." })
-    .max(50, { error: "O limite máximo é de 50 produtos." })
-    .default(10),
-
+export const listProductsQuerySchema = paginationQuerySchema.extend({
   search: z.string()
     .trim()
-    .max(120, { error: "A busca deve ter no máximo 120 caracteres." })
+    .max(120, {
+      error: "A busca deve ter no máximo 120 caracteres.",
+    })
     .optional(),
 });
 

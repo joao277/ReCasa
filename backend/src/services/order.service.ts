@@ -2,6 +2,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/database.js";
 import { AppError } from "../utils/AppError.js";
 import type { CreateOrderDTO, ListOrdersQueryDTO } from "../schemas/order.schema.js";
+import { createPaginatedResult, getPaginationParams } from "../utils/pagination.js";
 
 const ORDER_RESERVATION_MINUTES = 15;
 
@@ -129,13 +130,14 @@ export async function listUserOrders(
   pagination: ListOrdersQueryDTO
 ) {
   const { page, limit } = pagination;
+  const { skip, take } = getPaginationParams(page, limit);
 
   const [orders, totalItems] = await prisma.$transaction([
     prisma.order.findMany({
       where: { userId },
       include: orderDetails,
-      skip: (page - 1) * limit,
-      take: limit,
+      skip,
+      take,
       orderBy: {
         createdAt: "desc",
       },
@@ -146,15 +148,12 @@ export async function listUserOrders(
     }),
   ]);
 
-  return {
+  return createPaginatedResult(
     orders,
-    pagination: {
-      page,
-      limit,
-      totalItems,
-      totalPages: Math.ceil(totalItems / limit),
-    },
-  };
+    totalItems,
+    page,
+    limit
+  );
 }
 
 export async function getUserOrderById(

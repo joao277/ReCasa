@@ -31,7 +31,7 @@ export async function getOrders(
 
   return res.status(200).json({
     status: "success",
-    data: result.orders,
+    data: result.items,
     pagination: result.pagination,
   });
 }

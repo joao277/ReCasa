@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paginationQuerySchema } from "./pagination.schema.js";
 
 export const createOrderSchema = z.object({
   productIds: z
@@ -19,20 +20,7 @@ export const orderIdSchema = z.object({
   id: z.uuid("O ID do pedido deve ser um UUID válido."),
 });
 
-export const listOrdersQuerySchema = z.object({
-  page: z.coerce
-    .number({ error: "Informe um número válido para a página." })
-    .int({ error: "A página deve ser um número inteiro." })
-    .min(1, { error: "A página deve ser maior ou igual a 1." })
-    .default(1),
-
-  limit: z.coerce
-    .number({ error: "Informe um número válido para o limite." })
-    .int({ error: "O limite deve ser um número inteiro." })
-    .min(1, { error: "O limite deve ser maior ou igual a 1." })
-    .max(50, { error: "O limite máximo é de 50 pedidos." })
-    .default(10),
-});
+export const listOrdersQuerySchema = paginationQuerySchema;
 
 export type CreateOrderDTO = z.infer<typeof createOrderSchema>;
 export type ListOrdersQueryDTO = z.infer<typeof listOrdersQuerySchema>;
