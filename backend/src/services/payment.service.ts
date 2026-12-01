@@ -73,6 +73,53 @@ function getGatewayErrorStatus(error: GatewayRequestError): number {
   }
 }
 
+async function findExistingPayment(
+  idempotencyKey: string,
+  orderId: string,
+  userId: string,
+) {
+  const existingPayment = await prisma.payment.findUnique({
+    where: { idempotencyKey },
+    include: {
+      order: {
+        select: {
+          userId: true,
+        },
+      },
+    },
+  });
+
+  if (!existingPayment) {
+    return null;
+  }
+
+  if (existingPayment.orderId !== orderId) {
+    throw new AppError(
+      "Esta chave de idempotência já foi utilizada em outro pedido.",
+      409,
+    );
+  }
+
+  if (existingPayment.order.userId !== userId) {
+    throw new AppError("Pedido não encontrado.", 404);
+  }
+
+  return prisma.payment.findUnique({
+    where: { id: existingPayment.id },
+    select: paymentDetails,
+  });
+}
+
+function isPrismaError(
+  error: unknown,
+  code: string,
+): error is Prisma.PrismaClientKnownRequestError {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === code
+  );
+}
+
 export async function createPixPayment(
   userId: string,
   orderId: string,
@@ -82,97 +129,117 @@ export async function createPixPayment(
     throw new AppError("A chave de idempotência é obrigatória.", 400);
   }
 
-  const existingPayment = await prisma.payment.findUnique({
-    where: { idempotencyKey },
-    include: { order: true },
-  });
+  const existingPayment = await findExistingPayment(
+    idempotencyKey,
+    orderId,
+    userId,
+  );
 
   if (existingPayment) {
-    if (existingPayment.orderId !== orderId) {
-      throw new AppError(
-        "Esta chave de idempotência já foi utilizada em outro pedido.",
-        409,
-      );
-    }
-
-    if (existingPayment.order.userId !== userId) {
-      throw new AppError("Pedido não encontrado.", 404);
-    }
-
-    return prisma.payment.findUnique({
-      where: { id: existingPayment.id },
-      select: paymentDetails,
-    });
+    return existingPayment;
   }
 
-  const payment = await prisma.$transaction(
-    async (tx) => {
-      const order = await tx.order.findFirst({
-        where: {
-          id: orderId,
-          userId,
-        },
-        include: {
-          items: true,
-        },
-      });
+  let payment;
+  let orderExpiresAt: Date;
 
-      if (!order) {
-        throw new AppError("Pedido não encontrado.", 404);
-      }
-
-      if (order.status !== OrderStatus.PENDING) {
-        throw new AppError(
-          "Não é possível iniciar o pagamento deste pedido.",
-          409,
-        );
-      }
-
-      if (order.expiresAt <= new Date()) {
-        throw new AppError("O prazo para pagamento deste pedido expirou.", 409);
-      }
-
-      const activePayment = await tx.payment.findFirst({
-        where: {
-          orderId,
-          status: {
-            in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING],
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const order = await tx.order.findFirst({
+          where: {
+            id: orderId,
+            userId,
           },
-        },
-      });
+        });
 
-      if (activePayment) {
-        throw new AppError(
-          "Este pedido já possui um pagamento em andamento.",
-          409,
+        if (!order) {
+          throw new AppError("Pedido não encontrado.", 404);
+        }
+
+        if (order.status !== OrderStatus.PENDING) {
+          throw new AppError(
+            "Não é possível iniciar o pagamento deste pedido.",
+            409,
+          );
+        }
+
+        if (order.expiresAt <= new Date()) {
+          throw new AppError(
+            "O prazo para pagamento deste pedido expirou.",
+            409,
+          );
+        }
+
+        const activePayment = await tx.payment.findFirst({
+          where: {
+            orderId,
+            status: {
+              in: [
+                PaymentStatus.PENDING,
+                PaymentStatus.PROCESSING,
+              ],
+            },
+          },
+        });
+
+        if (activePayment) {
+          throw new AppError(
+            "Este pedido já possui um pagamento em andamento.",
+            409,
+          );
+        }
+
+        const createdPayment = await tx.payment.create({
+          data: {
+            orderId,
+            amount: order.total,
+            method: "PIX",
+            status: PaymentStatus.PROCESSING,
+            idempotencyKey,
+          },
+        });
+
+        await createPaymentEvent(
+          tx,
+          createdPayment.id,
+          "PAYMENT_CREATION_STARTED",
+          "Solicitação de criação do pagamento enviada ao gateway.",
         );
-      }
 
-      const amount = Number(order.total);
+        return {
+          payment: createdPayment,
+          orderExpiresAt: order.expiresAt,
+        };
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      },
+    );
 
-      const createdPayment = await tx.payment.create({
-        data: {
-          orderId,
-          amount: new Prisma.Decimal(amount),
-          method: "PIX",
-          status: PaymentStatus.PROCESSING,
-          idempotencyKey,
-        },
-      });
-
-      await createPaymentEvent(
-        tx,
-        createdPayment.id,
-        "PAYMENT_CREATION_STARTED",
-        "Solicitação de criação do pagamento enviada ao gateway.",
+    payment = result.payment;
+    orderExpiresAt = result.orderExpiresAt;
+  } catch (error) {
+    if (isPrismaError(error, "P2002") || isPrismaError(error, "P2034")) {
+      const concurrentPayment = await findExistingPayment(
+        idempotencyKey,
+        orderId,
+        userId,
       );
 
-      return createdPayment;
-    },
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    },
-  );
+      if (concurrentPayment) {
+        return concurrentPayment;
+      }
+
+      if (isPrismaError(error, "P2034")) {
+        throw new AppError(
+          "O pedido foi alterado simultaneamente. Tente novamente.",
+          409,
+        );
+      }
+    }
+
+    throw error;
+  }
 
   let gatewayPayment;
 
@@ -182,20 +249,46 @@ export async function createPixPayment(
       payment.id,
     );
   } catch (error) {
-    if (!(error instanceof GatewayRequestError)) {
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.PROCESSING },
+    if (error instanceof GatewayRequestError) {
+      const failed = error.outcome !== "UNKNOWN";
+
+      const updatedPayment = await prisma.$transaction(async (tx) => {
+        const updated = await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: failed
+              ? PaymentStatus.FAILED
+              : PaymentStatus.PROCESSING,
+          },
+          select: paymentDetails,
+        });
+
+        await createPaymentEvent(
+          tx,
+          payment.id,
+          failed
+            ? "GATEWAY_REQUEST_FAILED"
+            : "GATEWAY_RESULT_UNKNOWN",
+          error.message,
+          {
+            outcome: error.outcome,
+            httpStatus: error.httpStatus ?? null,
+          },
+        );
+
+        return updated;
       });
 
-      await prisma.paymentEvent.create({
-        data: {
-          paymentId: payment.id,
-          type: "GATEWAY_RESULT_UNKNOWN",
-          description:
-            "Ocorreu um erro inesperado durante a comunicação com o gateway. O resultado da solicitação não pôde ser confirmado.",
-        },
-      });
+      if (error.outcome === "NOT_SENT") {
+        throw new AppError(
+          "O serviço de pagamento não está configurado corretamente.",
+          503,
+        );
+      }
+
+      if (error.outcome === "REJECTED") {
+        return updatedPayment;
+      }
 
       throw new AppError(
         "Não foi possível confirmar o resultado da solicitação de pagamento.",
@@ -203,49 +296,62 @@ export async function createPixPayment(
       );
     }
 
-    const failed = error.outcome === "NOT_SENT" ||
-      error.outcome === "REJECTED";
-
-    const updatedPayment = await prisma.$transaction(async (tx) => {
-      const updated = await tx.payment.update({
+    await prisma.$transaction(async (tx) => {
+      await tx.payment.update({
         where: { id: payment.id },
-        data: {
-          status: failed
-            ? PaymentStatus.FAILED
-            : PaymentStatus.PROCESSING,
-        },
-        select: paymentDetails,
+        data: { status: PaymentStatus.PROCESSING },
       });
 
       await createPaymentEvent(
         tx,
         payment.id,
-        failed ? "GATEWAY_REQUEST_FAILED" : "GATEWAY_RESULT_UNKNOWN",
-        error.message,
-        {
-          outcome: error.outcome,
-          httpStatus: error.httpStatus ?? null,
-        },
+        "GATEWAY_RESULT_UNKNOWN",
+        "Ocorreu um erro inesperado durante a comunicação com o gateway. O resultado precisa ser verificado.",
       );
-
-      return updated;
     });
 
-    if (error.outcome === "NOT_SENT") {
-      throw new AppError(
-        "O serviço de pagamento não está configurado corretamente.",
-        503,
-      );
-    }
-
-    if (error.outcome === "REJECTED") {
-      return updatedPayment;
-    }
-
-    return updatedPayment;
+    throw new AppError(
+      "Não foi possível confirmar o resultado da solicitação de pagamento.",
+      502,
+    );
   }
 
   const gatewayStatus = gatewayPayment.status;
+
+  if (
+    gatewayPayment.amount !== undefined &&
+    !new Prisma.Decimal(gatewayPayment.amount).equals(payment.amount)
+  ) {
+    await prisma.$transaction(async (tx) => {
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          gatewayId: gatewayPayment.id,
+          gatewayStatus,
+          pixCode: gatewayPayment.pix_code,
+          pixExpiresAt: orderExpiresAt,
+          status: PaymentStatus.PROCESSING,
+        },
+      });
+
+      await createPaymentEvent(
+        tx,
+        payment.id,
+        "GATEWAY_AMOUNT_MISMATCH",
+        "O valor informado pelo gateway é diferente do valor solicitado. O pagamento foi mantido em processamento para verificação.",
+        {
+          expectedAmount: Number(payment.amount),
+          receivedAmount: gatewayPayment.amount,
+          gatewayId: gatewayPayment.id,
+        },
+      );
+    });
+
+    throw new AppError(
+      "O gateway retornou um valor diferente do solicitado. O pagamento precisa ser verificado.",
+      502,
+    );
+  }
 
   let localStatus: PaymentStatus;
 
@@ -253,12 +359,15 @@ export async function createPixPayment(
     case "pending":
       localStatus = PaymentStatus.PENDING;
       break;
+
     case "declined":
       localStatus = PaymentStatus.DECLINED;
       break;
+
     case "failed":
       localStatus = PaymentStatus.FAILED;
       break;
+
     case "approved":
       localStatus = PaymentStatus.PROCESSING;
       break;
@@ -272,9 +381,7 @@ export async function createPixPayment(
           gatewayId: gatewayPayment.id,
           gatewayStatus,
           pixCode: gatewayPayment.pix_code,
-          pixExpiresAt: payment.createdAt
-            ? undefined
-            : undefined,
+          pixExpiresAt: orderExpiresAt,
           status: localStatus,
         },
         select: paymentDetails,

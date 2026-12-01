@@ -14,7 +14,7 @@ const gatewayPaymentSchema = z
     id: z.string().min(1),
     status: gatewayStatusSchema,
     pix_code: z.string().min(1).optional(),
-    amount: z.number().optional(),
+    amount: z.number().finite().positive().optional(),
     environment: z.string().optional(),
     simulated: z.boolean().optional(),
   })
