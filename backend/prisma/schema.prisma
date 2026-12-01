@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  orders Order[]
+}
+
+enum ProductCondition {
+  EXCELLENT
+  GOOD
+  FAIR
+}
+
+enum ProductStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+model Product {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String
+  description String           @db.Text
+  price       Decimal          @db.Decimal(10, 2)
+  condition   ProductCondition
+  status      ProductStatus    @default(AVAILABLE)
+
+  images      ProductImage[]
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  orderItems OrderItem[]
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  url       String
+  isMain    Boolean  @default(false)
+  position  Int      @default(0)
+
+  productId String   @db.Uuid
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+}
+
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @db.Uuid
+  user        User        @relation(fields: [userId], references: [id])
+
+  total       Decimal     @db.Decimal(10, 2)
+  status      OrderStatus @default(PENDING)
+  expiresAt   DateTime
+
+  items       OrderItem[]
+  payments    Payment[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  orderId   String  @db.Uuid
+  productId String  @db.Uuid
+
+  order     Order   @relation(fields: [orderId], references: [id])
+  product   Product @relation(fields: [productId],references: [id],onDelete: Restrict)
+
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+enum PaymentMethod {
+  PIX
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  APPROVED
+  DECLINED
+  CANCELLED
+  EXPIRED
+  FAILED
+}
+
+model Payment {
+  id        String        @id @default(uuid()) @db.Uuid
+  orderId   String        @db.Uuid
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  amount    Decimal       @db.Decimal(10, 2)
+  method    PaymentMethod @default(PIX)
+  status    PaymentStatus @default(PROCESSING)
+
+  idempotencyKey String @unique
+
+  gatewayId     String? @unique
+  gatewayStatus String?
+  pixCode       String? @db.Text
+  pixExpiresAt  DateTime?
+
+  events        PaymentEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model PaymentEvent {
+  id        String  @id @default(uuid()) @db.Uuid
+  paymentId String  @db.Uuid
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  type        String
+  description String
+  metadata    Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([paymentId, createdAt])
+}
