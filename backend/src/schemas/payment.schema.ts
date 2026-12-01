@@ -21,10 +21,6 @@ export const idempotencyKeySchema = z.string()
     "A chave contém caracteres inválidos."
   );
 
-export type SimulatePaymentDTO = z.infer<
-  typeof simulatePaymentSchema
->;
+export type SimulatePaymentDTO = z.infer<typeof simulatePaymentSchema>;
 
-export const orderIdParamSchema = z.object({
-  orderId: z.string().uuid("ID do pedido inválido."),
-});
+export const orderIdParamSchema = z.object({orderId: z.string().uuid("ID do pedido inválido."),});

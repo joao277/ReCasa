@@ -7,13 +7,14 @@ export function createRateLimiter(
   windowMs: number,
   limit: number,
   message: string,
+  skipInTest = true,
 ) {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => config.NODE_ENV === "test",
+    skip: () => skipInTest && config.NODE_ENV === "test",
     handler: (_req, res) => {
       return res.status(429).json(
         errorResponse(message)

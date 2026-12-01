@@ -15,6 +15,4 @@ export const paginationQuerySchema = z.object({
     .default(10),
 });
 
-export type PaginationQueryDTO = z.infer<
-  typeof paginationQuerySchema
->;
+export type PaginationQueryDTO = z.infer<typeof paginationQuerySchema>;

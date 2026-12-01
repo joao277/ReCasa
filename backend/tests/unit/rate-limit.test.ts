@@ -13,7 +13,8 @@ describe("Rate limiting", () => {
       createRateLimiter(
         60_000,
         2,
-        "Limite de requisições excedido."
+        "Limite de requisições excedido.",
+        false,
       ),
       (_req, res) => {
         res.status(200).json({ status: "success" });
