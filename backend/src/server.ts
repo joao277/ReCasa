@@ -4,6 +4,7 @@ import cors from "cors";
 import routes from "./routes/index.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import cookieParser from "cookie-parser";
+import { startOrderExpirationJob } from "./jobs/order-expiration.job.js";
 
 const app = express();
 
@@ -18,4 +19,5 @@ const PORT = 3000;
 
 app.listen(PORT, () => {
   console.log(`ReCasa API rodando em http://localhost:${PORT}`);
+  startOrderExpirationJob();
 });
