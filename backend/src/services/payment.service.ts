@@ -1,3 +1,4 @@
+
 import { Prisma, PaymentStatus, OrderStatus, ProductStatus } from "../generated/prisma/client.js";
 import { prisma } from "../config/database.js";
 import { AppError } from "../utils/AppError.js";
@@ -525,6 +526,8 @@ export async function simulatePayment(
     );
   }
 
+  const expectedStatus = allowedTransitions[action];
+
   let gatewayResponse: Awaited<ReturnType<typeof simulateGatewayAction>>;
 
   try {
@@ -533,9 +536,12 @@ export async function simulatePayment(
       action,
     );
   } catch (error) {
-    const unknown =
-      error instanceof GatewayRequestError &&
-      error.outcome === "UNKNOWN";
+    const outcome =
+      error instanceof GatewayRequestError
+        ? error.outcome
+        : "UNKNOWN";
+
+    const unknown = outcome === "UNKNOWN";
 
     await prisma.$transaction(async (tx) => {
       if (!unknown) {
@@ -550,17 +556,22 @@ export async function simulatePayment(
         });
       }
 
-      await prisma.paymentEvent.create({
+      await tx.paymentEvent.create({
         data: {
           paymentId: payment.id,
-          type: "GATEWAY_UNEXPECTED_RESPONSE",
-          description:
-            "O gateway retornou uma resposta diferente da esperada. O pagamento foi mantido em processamento para verificação.",
+          type: unknown
+            ? "GATEWAY_ACTION_RESULT_UNKNOWN"
+            : "GATEWAY_ACTION_REQUEST_FAILED",
+          description: unknown
+            ? "Não foi possível confirmar o resultado da ação no gateway. O pagamento foi mantido em processamento para verificação."
+            : "A ação não foi concluída pelo gateway. O pagamento voltou para pendente e pode ser tentado novamente.",
           metadata: {
             action,
-            gatewayId: gatewayResponse.id,
-            gatewayStatus: gatewayResponse.status,
-            expectedStatus: expectedStatus.toLowerCase(),
+            outcome,
+            httpStatus:
+              error instanceof GatewayRequestError
+                ? error.httpStatus ?? null
+                : null,
           },
         },
       });
@@ -582,9 +593,6 @@ export async function simulatePayment(
       502,
     );
   }
-
-  // 4. Confere se o gateway respondeu exatamente o esperado.
-  const expectedStatus = allowedTransitions[action];
 
   if (
     gatewayResponse.id !== payment.gatewayId ||
@@ -609,8 +617,6 @@ export async function simulatePayment(
     );
   }
 
-  // 5. Persiste o resultado e atualiza os dados relacionados
-  // dentro de uma única transação.
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -632,7 +638,6 @@ export async function simulatePayment(
           );
         }
 
-        // Confirma que o pedido ainda está pendente.
         const order = await tx.order.findFirst({
           where: {
             id: payment.orderId,
@@ -657,7 +662,6 @@ export async function simulatePayment(
         if (action === "approve") {
           const now = new Date();
 
-          // O pedido precisa continuar dentro do prazo.
           const orderUpdate = await tx.order.updateMany({
             where: {
               id: payment.orderId,
@@ -682,7 +686,6 @@ export async function simulatePayment(
             (item) => item.productId,
           );
 
-          // Todos os produtos precisam continuar reservados.
           const productUpdate = await tx.product.updateMany({
             where: {
               id: {
@@ -726,9 +729,6 @@ export async function simulatePayment(
       },
     );
   } catch (error) {
-    // O gateway já confirmou a ação. Se a transação falhou,
-    // não podemos voltar o pagamento para PENDING.
-    // Ele permanece PROCESSING para verificação/reconciliação.
     try {
       await prisma.paymentEvent.create({
         data: {
@@ -747,7 +747,6 @@ export async function simulatePayment(
         },
       });
     } catch {
-      // Não substituir o erro original caso o registro do evento também falhe.
     }
 
     if (
