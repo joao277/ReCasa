@@ -17,7 +17,6 @@ const productImagesSchema = z
     (images) => new Set(images).size === images.length,
     "Não é permitido cadastrar URLs de imagem repetidas."
   )
-  .default([]);
 
 export const createProductSchema = z.object({
   name: z
@@ -41,7 +40,7 @@ export const createProductSchema = z.object({
     error: "A condição do produto é inválida.",
   }),
 
-  images: productImagesSchema,
+  images: productImagesSchema.default([]),
 });
 
 export const listProductsQuerySchema = paginationQuerySchema.extend({
@@ -59,6 +58,9 @@ export const productIdSchema = z.object({
 
 export const updateProductSchema = createProductSchema
   .partial()
+  .extend({
+    images: productImagesSchema.optional(),
+  })
   .refine(
     (data) => Object.keys(data).length > 0,
     {
