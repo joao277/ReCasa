@@ -1,6 +1,11 @@
-import { Link } from "react-router-dom";
-import { ArrowLeft, PackageOpen, ShoppingBag, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, LoaderCircle, PackageOpen, ShoppingBag, Trash2 } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
+import { api } from "../services/api";
+import type { ApiSuccessResponse } from "../types/api";
+import type { Order } from "../types/order";
 import "./CartPage.css";
 
 const conditionLabels = {
@@ -17,7 +22,45 @@ function formatPrice(price: number | string) {
 }
 
 function CartPage() {
+  const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const { items, total, removeItem, clearCart } = useCart();
+
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+
+  async function handleCheckout() {
+    setCheckoutError("");
+
+    if (!user) {
+      navigate("/login", {
+        state: { from: "/carrinho" },
+      });
+      return;
+    }
+
+    setCheckoutLoading(true);
+
+    try {
+      const response = await api.post<ApiSuccessResponse<Order>>(
+        "/orders",
+        {
+          productIds: items.map((item) => item.id),
+        }
+      );
+
+      clearCart();
+      navigate(`/pedidos/${response.data.id}`);
+    } catch (err) {
+      setCheckoutError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível criar seu pedido. Tente novamente."
+      );
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
 
   if (items.length === 0) {
     return (
@@ -64,6 +107,7 @@ function CartPage() {
             type="button"
             className="cart-clear-button"
             onClick={clearCart}
+            disabled={checkoutLoading}
           >
             <Trash2 size={16} />
             Limpar carrinho
@@ -117,6 +161,7 @@ function CartPage() {
                     onClick={() => removeItem(item.id)}
                     aria-label={`Remover ${item.name} do carrinho`}
                     title="Remover produto"
+                    disabled={checkoutLoading}
                   >
                     <Trash2 size={18} />
                   </button>
@@ -134,7 +179,7 @@ function CartPage() {
             </div>
 
             <div className="cart-summary-line">
-              <span>Subtotal</span>
+              <span>Subtotal estimado</span>
               <strong>{formatPrice(total)}</strong>
             </div>
 
@@ -146,16 +191,34 @@ function CartPage() {
             </div>
 
             <p className="cart-summary-notice">
-              A disponibilidade e os preços serão confirmados novamente
-              ao criar seu pedido.
+              O valor definitivo será calculado pelo servidor. Ao continuar,
+              os produtos serão reservados por até 15 minutos.
             </p>
+
+            {checkoutError && (
+              <div className="cart-checkout-error" role="alert">
+                {checkoutError}
+              </div>
+            )}
 
             <button
               type="button"
-              className="cart-checkout-button"
-              disabled
+              className="cart-checkout-button cart-checkout-button-active"
+              onClick={handleCheckout}
+              disabled={checkoutLoading || authLoading}
             >
-              Finalização em breve
+              {checkoutLoading ? (
+                <>
+                  <LoaderCircle className="loading-spinner" size={18} />
+                  Criando pedido...
+                </>
+              ) : authLoading ? (
+                "Verificando sessão..."
+              ) : user ? (
+                "Finalizar compra"
+              ) : (
+                "Entrar para continuar"
+              )}
             </button>
 
             <Link to="/produtos" className="cart-continue-link">

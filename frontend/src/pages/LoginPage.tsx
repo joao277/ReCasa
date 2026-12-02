@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { UserRound, LockKeyhole, Mail, User, LoaderCircle } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
@@ -16,7 +16,15 @@ interface RegisterResponse {
 
 function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, user, loading: authLoading } = useAuth();
+
+  const requestedPath = (
+    location.state as { from?: string } | null
+  )?.from;
+
+  const destination =
+    requestedPath?.startsWith("/") ? requestedPath : "/";
 
   const [isRegistering, setIsRegistering] = useState(false);
   const [name, setName] = useState("");
@@ -52,7 +60,7 @@ function LoginPage() {
         );
       } else {
         await login(email, password);
-        navigate("/");
+        navigate(destination);
       }
     } catch (err) {
       setError(
@@ -92,8 +100,8 @@ function LoginPage() {
             Você já está conectado à sua conta ReCasa.
           </p>
 
-          <Link to="/" className="primary-button">
-            Voltar ao início
+          <Link to={destination} className="primary-button">
+            Continuar
           </Link>
         </div>
       </section>

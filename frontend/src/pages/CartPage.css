@@ -324,3 +324,40 @@
     height: 32px;
   }
 }
+
+.cart-checkout-button-active {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: var(--green-800);
+  color: white;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cart-checkout-button-active:hover:not(:disabled) {
+  background: var(--green-900);
+}
+
+.cart-checkout-button-active:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.cart-checkout-error {
+  margin: 15px 0;
+  padding: 12px;
+  border: 1px solid #f0d1ce;
+  border-radius: 8px;
+  background: #fff5f4;
+  color: #a33e34;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cart-clear-button:disabled,
+.cart-remove-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
