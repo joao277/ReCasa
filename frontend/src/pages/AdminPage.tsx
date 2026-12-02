@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Eye, LoaderCircle, Package, RefreshCw, ShieldCheck, UserRound, X, XCircle } from "lucide-react";
 import { useAuth } from "../contexts/useAuth";
@@ -182,52 +182,6 @@ function AdminPage() {
   const [actionError, setActionError] = useState("");
   const [retry, setRetry] = useState(0);
 
-  const loadData = useCallback(async () => {
-    if (tab === "products") {
-      return;
-    }
-
-    try {
-      const status = tab === "orders" ? orderStatus : paymentStatus;
-      const query = new URLSearchParams({
-        page: String(page),
-        limit: "10",
-      });
-
-      if (status) {
-        query.set("status", status);
-      }
-
-      if (tab === "orders") {
-        const response = await api.get<ApiListResponse<AdminOrderListItem>>(
-          `/admin/orders?${query.toString()}`
-        );
-
-        setOrders(response.data);
-        setPagination(response.pagination);
-      } else {
-        const response = await api.get<ApiListResponse<AdminPaymentListItem>>(
-          `/admin/payments?${query.toString()}`
-        );
-
-        setPayments(response.data);
-        setPagination(response.pagination);
-      }
-
-      setError("");
-      setSelectedOrder(null);
-      setSelectedPayment(null);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar os dados administrativos."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [tab, orderStatus, paymentStatus, page]);
-
   useEffect(() => {
     if (selectedOrder || selectedPayment) {
       detailRef.current?.scrollIntoView({
@@ -253,8 +207,68 @@ function AdminPage() {
       return;
     }
 
-    void loadData();
-  }, [user, authLoading, navigate, loadData, retry]);
+    if (tab === "products") return;
+
+    let active = true;
+
+    async function fetchData() {
+      try {
+        const status = tab === "orders" ? orderStatus : paymentStatus;
+        const query = new URLSearchParams({
+          page: String(page),
+          limit: "10",
+        });
+
+        if (status) {
+          query.set("status", status);
+        }
+
+        if (tab === "orders") {
+          const response = await api.get<ApiListResponse<AdminOrderListItem>>(
+            `/admin/orders?${query.toString()}`
+          );
+
+          if (!active) return;
+
+          setOrders(response.data);
+          setPagination(response.pagination);
+        } else {
+          const response = await api.get<ApiListResponse<AdminPaymentListItem>>(
+            `/admin/payments?${query.toString()}`
+          );
+
+          if (!active) return;
+
+          setPayments(response.data);
+          setPagination(response.pagination);
+        }
+
+        if (!active) return;
+
+        setError("");
+        setSelectedOrder(null);
+        setSelectedPayment(null);
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível carregar os dados administrativos."
+        );
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchData();
+
+    return () => {
+      active = false;
+    };
+  }, [user, authLoading, navigate, tab, orderStatus, paymentStatus, page, retry]);
 
   function changeTab(nextTab: AdminTab) {
     setTab(nextTab);
@@ -336,7 +350,7 @@ function AdminPage() {
       setSelectedPayment(response.data);
 
       setLoading(true);
-      await loadData();
+      setRetry((current) => current + 1);
     } catch (err) {
       setActionError(
         err instanceof Error

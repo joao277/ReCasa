@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Edit, ImagePlus, LoaderCircle, Package, Plus, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "../contexts/useAuth";
@@ -74,40 +74,6 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState("");
 
-  const loadProducts = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(ITEMS_PER_PAGE),
-    });
-
-    if (search) {
-      params.set("search", search);
-    }
-
-    if (status) {
-      params.set("status", status);
-    }
-
-    try {
-      const response = await api.get<ApiListResponse<Product>>(
-        `/admin/products?${params.toString()}`
-      );
-
-      setProducts(response.data);
-      setPagination(response.pagination);
-      setError("");
-    } catch (err) {
-      setProducts([]);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar os produtos."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, status]);
-
   useEffect(() => {
     if (authLoading) return;
 
@@ -127,8 +93,54 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (authLoading || user?.role !== "ADMIN") return;
 
-    void loadProducts();
-  }, [authLoading, user, loadProducts, retry]);
+    let active = true;
+
+    async function fetchProducts() {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(ITEMS_PER_PAGE),
+      });
+
+      if (search) {
+        params.set("search", search);
+      }
+
+      if (status) {
+        params.set("status", status);
+      }
+
+      try {
+        const response = await api.get<ApiListResponse<Product>>(
+          `/admin/products?${params.toString()}`
+        );
+
+        if (!active) return;
+
+        setProducts(response.data);
+        setPagination(response.pagination);
+        setError("");
+      } catch (err) {
+        if (!active) return;
+
+        setProducts([]);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível carregar os produtos."
+        );
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchProducts();
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, user, page, search, status, retry]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

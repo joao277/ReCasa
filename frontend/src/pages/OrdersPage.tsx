@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, Package, PackageOpen, ShoppingBag } from "lucide-react";
 import { useAuth } from "../contexts/useAuth";
@@ -40,27 +40,6 @@ function OrdersPage() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
-  const loadOrders = useCallback(async () => {
-    try {
-      const response = await api.get<ApiListResponse<Order>>(
-        `/orders?page=${page}&limit=10`
-      );
-
-      setOrders(response.data);
-      setTotalPages(response.pagination.totalPages);
-      setTotalItems(response.pagination.totalItems);
-      setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar seus pedidos."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page]);
-
   useEffect(() => {
     if (authLoading) return;
 
@@ -72,8 +51,41 @@ function OrdersPage() {
       return;
     }
 
-    void loadOrders();
-  }, [user, authLoading, navigate, loadOrders, retry]);
+    let active = true;
+
+    async function fetchOrders() {
+      try {
+        const response = await api.get<ApiListResponse<Order>>(
+          `/orders?page=${page}&limit=10`
+        );
+
+        if (!active) return;
+
+        setOrders(response.data);
+        setTotalPages(response.pagination.totalPages);
+        setTotalItems(response.pagination.totalItems);
+        setError("");
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível carregar seus pedidos."
+        );
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchOrders();
+
+    return () => {
+      active = false;
+    };
+  }, [user, authLoading, navigate, page, retry]);
 
   if (authLoading || loading) {
     return (

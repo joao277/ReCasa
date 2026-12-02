@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, CheckCircle2, Clock3, Copy, LoaderCircle, Package, PackageOpen, QrCode, RefreshCw, XCircle } from "lucide-react";
 import { useAuth } from "../contexts/useAuth";
@@ -75,51 +75,6 @@ function OrderDetailsPage() {
   const [copied, setCopied] = useState(false);
   const [expiredOrderId, setExpiredOrderId] = useState<string | null>(null);
 
-  const loadOrder = useCallback(async (showLoading = true): Promise<Order | null> => {
-    try {
-      if (!id) {
-        throw new Error("Identificador do pedido inválido.");
-      }
-
-      const response = await api.get<ApiSuccessResponse<Order>>(
-        `/orders/${id}`
-      );
-
-      setError("");
-      setOrder(response.data);
-
-      const latestPayment = response.data.payments?.[0] ?? null;
-
-      if (latestPayment) {
-        try {
-          const paymentResponse = await api.get<ApiSuccessResponse<OrderPayment>>(
-            `/payments/${latestPayment.id}`
-          );
-
-          setPayment(paymentResponse.data);
-        } catch {
-          setPayment(latestPayment);
-        }
-      } else {
-        setPayment(null);
-      }
-
-      return response.data;
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar o pedido."
-      );
-
-      return null;
-    } finally {
-      if (showLoading) {
-        setLoading(false);
-      }
-    }
-  }, [id]);
-
   useEffect(() => {
     if (authLoading) return;
 
@@ -131,8 +86,60 @@ function OrderDetailsPage() {
       return;
     }
 
-    void loadOrder();
-  }, [id, user, authLoading, navigate, loadOrder]);
+    let active = true;
+
+    async function loadInitialOrder() {
+      try {
+        if (!id) {
+          throw new Error("Identificador do pedido inválido.");
+        }
+
+        const response = await api.get<ApiSuccessResponse<Order>>(
+          `/orders/${id}`
+        );
+
+        const loadedOrder = response.data;
+        const latestPayment = loadedOrder.payments?.[0] ?? null;
+        let loadedPayment = latestPayment;
+
+        if (latestPayment) {
+          try {
+            const paymentResponse = await api.get<ApiSuccessResponse<OrderPayment>>(
+              `/payments/${latestPayment.id}`
+            );
+
+            loadedPayment = paymentResponse.data;
+          } catch {
+            loadedPayment = latestPayment;
+          }
+        }
+
+        if (!active) return;
+
+        setOrder(loadedOrder);
+        setPayment(loadedPayment);
+        setError("");
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível carregar o pedido."
+        );
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialOrder();
+
+    return () => {
+      active = false;
+    };
+  }, [id, user, authLoading, navigate]);
 
   useEffect(() => {
     if (!order) return;
@@ -147,7 +154,57 @@ function OrderDetailsPage() {
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [order?.id, order?.expiresAt]);
+  }, [order]);
+
+  async function loadOrder(showLoading = true): Promise<Order | null> {
+    try {
+      if (!id) {
+        throw new Error("Identificador do pedido inválido.");
+      }
+
+      if (showLoading) {
+        setLoading(true);
+      }
+
+      const response = await api.get<ApiSuccessResponse<Order>>(
+        `/orders/${id}`
+      );
+
+      const loadedOrder = response.data;
+      const latestPayment = loadedOrder.payments?.[0] ?? null;
+      let loadedPayment = latestPayment;
+
+      if (latestPayment) {
+        try {
+          const paymentResponse = await api.get<ApiSuccessResponse<OrderPayment>>(
+            `/payments/${latestPayment.id}`
+          );
+
+          loadedPayment = paymentResponse.data;
+        } catch {
+          loadedPayment = latestPayment;
+        }
+      }
+
+      setOrder(loadedOrder);
+      setPayment(loadedPayment);
+      setError("");
+
+      return loadedOrder;
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível carregar o pedido."
+      );
+
+      return null;
+    } finally {
+      if (showLoading) {
+        setLoading(false);
+      }
+    }
+  }
 
   async function handleCreatePix() {
     if (!order || paymentLoading) return;
@@ -211,7 +268,6 @@ function OrderDetailsPage() {
   async function handleRefresh() {
     setPaymentError("");
     setCopied(false);
-    setLoading(true);
     await loadOrder();
   }
 
