@@ -236,7 +236,7 @@ O valor do pedido é calculado pelo backend com base nos preços registrados no 
     },
     {
       name: "Admin",
-      description: "Consultas administrativas de pedidos e pagamentos.",
+      description: "Consultas administrativas de pedidos e pagamentos e produtos.",
     },
   ],
 
@@ -1282,6 +1282,106 @@ Apenas ADMIN pode acessar este endpoint.
           "401": unauthorizedResponse,
           "403": forbiddenResponse,
           "404": notFoundResponse,
+          "500": serverErrorResponse,
+        },
+      },
+    },
+    "/admin/products": {
+      get: {
+        tags: ["Admin"],
+        summary: "Listar todos os produtos administrativamente",
+        description: `
+Retorna os produtos de todos os status, incluindo AVAILABLE, RESERVED e SOLD.
+
+Apenas usuários ADMIN podem acessar este endpoint.
+
+Filtros disponíveis:
+- status: filtra pela situação do produto.
+- search: busca pelo nome do produto, sem diferenciação entre letras maiúsculas e minúsculas.
+
+A listagem utiliza paginação e retorna os produtos mais recentes primeiro.
+As imagens de cada produto são retornadas ordenadas pela posição.
+        `,
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          ...paginationParameters,
+          {
+            name: "status",
+            in: "query",
+            description: "Filtrar pela situação do produto.",
+            schema: {
+              type: "string",
+              enum: ["AVAILABLE", "RESERVED", "SOLD"],
+            },
+          },
+          {
+            name: "search",
+            in: "query",
+            description: "Buscar pelo nome do produto. Espaços externos são removidos. Máximo de 120 caracteres.",
+            schema: {
+              type: "string",
+              maxLength: 120,
+            },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Produtos listados com sucesso.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: {
+                      type: "string",
+                      example: "success",
+                    },
+                    data: {
+                      type: "array",
+                      items: {
+                        $ref: "#/components/schemas/Product",
+                      },
+                    },
+                    pagination: {
+                      $ref: "#/components/schemas/Pagination",
+                    },
+                  },
+                },
+                example: {
+                  status: "success",
+                  data: [
+                    {
+                      id: "0192610d-410a-4134-af0c-c09d6933bcac",
+                      name: "Geladeira Electrolux",
+                      description: "Geladeira usada, revisada e em bom estado.",
+                      price: "1800.00",
+                      condition: "GOOD",
+                      status: "AVAILABLE",
+                      images: [
+                        {
+                          id: "0192610d-410a-4134-af0c-c09d6933bcad",
+                          url: "https://example.com/geladeira.jpg",
+                          isMain: true,
+                          position: 0,
+                        },
+                      ],
+                      createdAt: "2026-12-01T12:00:00.000Z",
+                      updatedAt: "2026-12-01T12:00:00.000Z",
+                    },
+                  ],
+                  pagination: {
+                    page: 1,
+                    limit: 10,
+                    totalItems: 1,
+                    totalPages: 1,
+                  },
+                },
+              },
+            },
+          },
+          "400": errorResponse,
+          "401": unauthorizedResponse,
+          "403": forbiddenResponse,
           "500": serverErrorResponse,
         },
       },
