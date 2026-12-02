@@ -2,99 +2,96 @@
 
 **Eletrodomésticos usados, revisados e prontos para uma nova casa.**
 
-O ReCasa é uma aplicação de e-commerce para a comercialização de eletrodomésticos usados e revisados. O projeto foi desenvolvido como solução para o desafio técnico de Desenvolvedor Full Stack Júnior da [Juntos Se Faz].
+O ReCasa é uma aplicação Full Stack de e-commerce para a comercialização de eletrodomésticos usados e revisados. O projeto foi desenvolvido como solução para o desafio técnico de Desenvolvedor Full Stack Júnior da [Juntos Se Faz](https://www.juntosefaz.com.br/).
 
-A aplicação possui um catálogo de produtos, cadastro e autenticação de clientes, criação de pedidos com reserva temporária de produtos, pagamentos via Pix integrados ao ambiente de staging da Juntos Se Faz e recursos administrativos para consulta e gerenciamento dos registros.
-
-> **Estado atual do projeto:** o backend está implementado e documentado com Swagger/OpenAPI. O frontend, a automação de CI/CD e o deploy fazem parte das próximas etapas de desenvolvimento. Portanto, as instruções de execução abaixo são referentes ao backend.
+A aplicação reúne catálogo público, autenticação de clientes, carrinho de compras, criação e acompanhamento de pedidos, pagamentos Pix integrados ao ambiente de staging da Juntos Se Faz e um painel administrativo para gerenciar produtos, consultar pedidos e acompanhar pagamentos.
 
 ---
 
 ## Sumário
 
-- [Objetivo](#objetivo)
 - [Funcionalidades](#funcionalidades)
 - [Regras de negócio](#regras-de-negócio)
 - [Tecnologias](#tecnologias)
 - [Arquitetura e organização](#arquitetura-e-organização)
 - [Pré-requisitos](#pré-requisitos)
-- [Configuração do ambiente](#configuração-do-ambiente)
-- [Executando o backend](#executando-o-backend)
+- [Instalação e configuração](#instalação-e-configuração)
+- [Executando o projeto](#executando-o-projeto)
 - [Banco de dados e Prisma](#banco-de-dados-e-prisma)
 - [Criando o administrador](#criando-o-administrador)
 - [Dados demonstrativos](#dados-demonstrativos)
+- [Frontend](#frontend)
 - [Documentação da API](#documentação-da-api)
 - [Autenticação e segurança](#autenticação-e-segurança)
 - [Integração com o gateway Pix](#integração-com-o-gateway-pix)
 - [Validação e tratamento de erros](#validação-e-tratamento-de-erros)
 - [Decisões técnicas](#decisões-técnicas)
 - [Testes](#testes)
-- [Integração futura com o frontend](#integração-futura-com-o-frontend)
+- [Integração contínua](#integração-contínua)
 - [Uso de inteligência artificial](#uso-de-inteligência-artificial)
-- [Limitações e próximos passos](#limitações-e-próximos-passos)
+- [Limitações conhecidas](#limitações-conhecidas)
 
 ---
 
-## Objetivo
-
-O objetivo do ReCasa é demonstrar a construção de uma aplicação Full Stack com regras de negócio reais, persistência de dados, autenticação, controle de acesso e integração com um serviço externo de pagamentos.
-
-Além de atender aos requisitos funcionais do desafio, o desenvolvimento prioriza:
-
-- Separação de responsabilidades entre as camadas da aplicação.
-- Validação dos dados recebidos pela API.
-- Proteção de informações sensíveis.
-- Consistência dos dados em operações concorrentes.
-- Controle de idempotência na criação de pagamentos.
-- Tratamento explícito de falhas na comunicação com serviços externos.
-- Testes automatizados para os principais fluxos.
-- Documentação técnica alinhada ao comportamento implementado.
-
 ## Funcionalidades
 
-### Catálogo de produtos
+### Loja e catálogo
 
+- Página inicial com apresentação da loja e acesso ao catálogo.
 - Listagem de produtos disponíveis.
-- Consulta individual por identificador.
-- Busca por texto.
-- Paginação dos resultados.
-- Cadastro, atualização e exclusão de produtos por administradores.
-- Cadastro de até oito imagens por produto.
-- Identificação da condição do produto: excelente, bom ou razoável.
+- Busca por texto e paginação.
+- Página de detalhes com descrição, condição, preço e galeria de imagens.
+- Exibição de valores em Real (BRL).
+- Estados de carregamento, erro e ausência de resultados.
 
 ### Clientes e autenticação
 
 - Cadastro de clientes.
 - Login e logout.
-- Consulta dos dados do usuário autenticado.
+- Consulta da sessão atual.
 - Autenticação por JWT armazenado em cookie `HttpOnly`.
+- Persistência da sessão ao atualizar a página.
 - Controle de acesso por perfil (`CUSTOMER` e `ADMIN`).
-- Limitação de tentativas de cadastro e login.
+
+### Carrinho e checkout
+
+- Adição de produtos disponíveis ao carrinho.
+- Prevenção de itens duplicados.
+- Remoção de produtos e limpeza do carrinho.
+- Persistência do carrinho no `localStorage`.
+- Cálculo visual do subtotal.
+- Redirecionamento para autenticação quando necessário.
+- Criação do pedido pelo backend, que recalcula o total com os preços do banco.
+- Limpeza do carrinho somente após a criação bem-sucedida do pedido.
 
 ### Pedidos
 
 - Criação de pedidos com um ou mais produtos.
-- Cálculo do total no backend, utilizando os preços persistidos no banco.
 - Reserva temporária dos produtos por 15 minutos.
 - Consulta do histórico de pedidos do cliente.
-- Consulta individual de pedido, respeitando a propriedade do usuário.
-- Cancelamento de pedidos elegíveis e liberação dos produtos reservados.
+- Consulta detalhada de um pedido.
+- Acompanhamento do estado do pedido e do pagamento.
+- Cancelamento de pedidos elegíveis.
+- Exibição dos produtos e dos valores históricos do pedido.
 
 ### Pagamentos
 
-- Criação de pagamentos Pix por meio do gateway da Juntos Se Faz.
-- Chave de idempotência para evitar a criação duplicada de pagamentos em requisições repetidas.
-- Persistência dos dados do pagamento e da identificação retornada pelo gateway.
+- Criação de pagamentos Pix pelo gateway da Juntos Se Faz em ambiente de staging.
+- Exibição e cópia do código Pix retornado pelo gateway.
+- Consulta e atualização dos dados do pagamento.
+- Chave de idempotência para evitar solicitações duplicadas.
 - Registro de eventos relevantes do processamento.
-- Consulta de pagamentos pelo proprietário ou por um administrador.
-- Simulação administrativa de ações de aprovação, recusa, cancelamento e expiração no ambiente de testes.
+- Simulação administrativa de aprovação, recusa, cancelamento e expiração.
 
-### Administração
+### Painel administrativo
 
-- Criação inicial de um usuário com perfil `ADMIN` por script.
-- Consulta administrativa de pedidos e pagamentos.
-- Filtros, ordenação e paginação nas listagens administrativas.
-- Consulta detalhada de pedidos e pagamentos, incluindo informações relacionadas.
+O painel `/admin` reúne três áreas:
+
+- **Pedidos:** listagem, filtros, paginação e visualização de detalhes.
+- **Pagamentos:** listagem, filtros, detalhes, histórico de eventos e simulações.
+- **Produtos:** listagem de todos os estados, busca, filtros, paginação, cadastro, edição e exclusão.
+
+As operações administrativas são protegidas no backend. A interface não é a única camada de autorização.
 
 ---
 
@@ -102,14 +99,15 @@ Além de atender aos requisitos funcionais do desafio, o desenvolvimento prioriz
 
 O domínio do ReCasa possui algumas particularidades importantes:
 
-1. **Cada produto representa uma unidade física.** Não existe controle de estoque por quantidade. Um produto só pode estar disponível, reservado ou vendido.
+1. **Cada produto representa uma unidade física.** Não existe controle de estoque por quantidade. Um produto pode estar disponível, reservado ou vendido.
 2. **O preço é definido pelo backend.** O cliente envia os identificadores dos produtos; valores e totais são calculados com base nos dados persistidos no PostgreSQL.
 3. **A reserva dura 15 minutos.** Ao criar um pedido, os produtos passam de `AVAILABLE` para `RESERVED`.
 4. **A reserva é atômica.** A criação do pedido e a atualização dos produtos acontecem dentro de uma transação do banco. Se algum produto não puder ser reservado, a operação não deve ser concluída parcialmente.
 5. **O preço histórico é preservado.** Cada item do pedido armazena `unitPrice`, evitando que uma alteração posterior no preço do produto modifique o valor histórico do pedido.
 6. **A aprovação do pagamento conclui a venda.** Quando a aprovação é confirmada pelo fluxo de simulação administrativa, o pedido passa para `PAID` e os produtos reservados passam para `SOLD`.
 7. **O cliente só consulta seus próprios registros.** As consultas de pedidos e pagamentos verificam a propriedade do recurso. O perfil `ADMIN` possui acesso às consultas administrativas.
-8. **Falhas de comunicação não significam necessariamente falha do pagamento.** Quando não é possível confirmar o resultado de uma chamada ao gateway, o pagamento pode permanecer em `PROCESSING` para evitar uma conclusão incorreta.
+8. **Produtos reservados ou vendidos não podem ser alterados livremente.** As regras de edição e exclusão são verificadas pelo backend.
+9. **Falhas de comunicação não significam necessariamente falha do pagamento.** Quando não é possível confirmar o resultado de uma chamada ao gateway, o pagamento pode permanecer em `PROCESSING` para evitar uma conclusão incorreta.
 
 ### Estados principais
 
@@ -126,107 +124,120 @@ O domínio do ReCasa possui algumas particularidades importantes:
 
 | Área | Tecnologias |
 | --- | --- |
-| Linguagem do backend | TypeScript |
+| Linguagens | TypeScript, CSS |
 | Runtime | Node.js |
+| Frontend | React 19, Vite 8 |
+| Roteamento frontend | React Router |
+| Ícones | Lucide React |
 | API HTTP | Express 5 |
 | Banco de dados | PostgreSQL |
 | ORM e acesso a dados | Prisma 7 com adapter PostgreSQL (`@prisma/adapter-pg`) |
 | Validação | Zod |
 | Autenticação | JSON Web Token (JWT), `bcryptjs` e cookies |
-| Segurança HTTP | CORS, proteção por validação de `Origin` (CSRF) e `express-rate-limit` |
+| Segurança HTTP | CORS, validação de `Origin` (proteção CSRF) e `express-rate-limit` |
 | Documentação da API | OpenAPI 3 e Swagger UI |
-| Testes | Vitest e Supertest |
-| Execução em desenvolvimento | `tsx` |
+| Testes backend | Vitest e Supertest |
+| Qualidade frontend | ESLint |
+| CI | GitHub Actions |
 
 ---
 
 ## Arquitetura e organização
 
-O backend é organizado em camadas para separar o recebimento das requisições HTTP das regras de negócio e do acesso ao banco de dados.
+O projeto é dividido em duas aplicações independentes: frontend e backend. O frontend consome a API HTTP; o backend concentra as regras de negócio, autenticação, autorização e persistência.
 
 ```text
-backend/
-├── prisma/
-│   ├── migrations/
-│   └── schema.prisma
-├── src/
-│   ├── config/          # Configurações, ambiente, banco e cookies
-│   ├── controllers/     # Entrada e saída HTTP
-│   ├── docs/            # Especificação OpenAPI
-│   ├── generated/       # Prisma Client gerado
-│   ├── middlewares/     # Autenticação, autorização, validação e erros
-│   ├── routes/          # Definição e agrupamento das rotas
-│   ├── schemas/         # Schemas Zod e DTOs inferidos
-│   ├── scripts/         # Scripts administrativos e seed
-│   ├── services/        # Regras de negócio e integração com gateway
-│   ├── utils/           # Funções auxiliares
-│   ├── app.ts           # Configuração da aplicação Express
-│   └── server.ts        # Inicialização do servidor
-├── tests/
-│   ├── integration/
-│   └── unit/
-├── .env.example
-├── package.json
-├── prisma.config.ts
-├── tsconfig.json
-└── vitest.config.ts
+ReCasa/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/
+│   │   └── schema.prisma
+│   ├── src/
+│   │   ├── config/          # Ambiente, banco e cookies
+│   │   ├── controllers/     # Entrada e saída HTTP
+│   │   ├── docs/            # Especificação OpenAPI
+│   │   ├── generated/       # Prisma Client gerado
+│   │   ├── middlewares/     # Auth, autorização, validação e erros
+│   │   ├── routes/          # Rotas da API
+│   │   ├── schemas/         # Schemas Zod e DTOs
+│   │   ├── scripts/         # Scripts administrativos e seed
+│   │   ├── services/        # Regras de negócio e gateway
+│   │   ├── utils/           # Funções auxiliares
+│   │   ├── app.ts
+│   │   └── server.ts
+│   ├── tests/
+│   │   ├── integration/
+│   │   └── unit/
+│   ├── .env.example
+│   ├── package.json
+│   ├── prisma.config.ts
+│   └── vitest.config.ts
+└── frontend/
+    ├── src/
+    │   ├── assets/
+    │   ├── components/      # Componentes compartilhados
+    │   ├── contexts/        # Contextos de autenticação e carrinho
+    │   ├── pages/           # Páginas da aplicação
+    │   ├── services/        # Comunicação com a API
+    │   ├── types/           # Tipos TypeScript
+    │   ├── App.tsx
+    │   ├── main.tsx
+    │   └── index.css
+    ├── .env.example
+    ├── package.json
+    └── vite.config.ts
 ```
 
-### Responsabilidade das camadas
+### Responsabilidades do backend
 
-- **Routes:** definem os endpoints e associam middlewares e controllers.
+- **Routes:** definem endpoints e associam middlewares e controllers.
 - **Middlewares:** executam tarefas transversais, como autenticação, autorização, validação, CORS, proteção de origem e tratamento de erros.
 - **Controllers:** recebem os dados HTTP, chamam os serviços e constroem as respostas.
 - **Schemas:** definem os formatos aceitos pela API e os tipos utilizados pelas camadas.
-- **Services:** concentram as regras de negócio, operações transacionais e comunicação com o gateway.
-- **Config:** centraliza configurações externas, conexão com o banco e opções de cookies.
-- **Utils:** reúne funcionalidades reutilizáveis, como paginação, JWT, hash de senha e formatos de resposta.
+- **Services:** concentram regras de negócio, operações transacionais e comunicação com o gateway.
+- **Config:** centraliza configurações externas e conexão com o banco.
+- **Utils:** reúne funcionalidades reutilizáveis.
+
+### Responsabilidades do frontend
+
+- **Pages:** implementam as páginas e os fluxos da loja e da administração.
+- **Components:** mantêm elementos compartilhados, como cabeçalho e rodapé.
+- **Contexts:** compartilham estado de autenticação e carrinho.
+- **Services:** centralizam as requisições HTTP para a API.
+- **Types:** definem os contratos TypeScript usados na comunicação com o backend.
 
 ---
 
 ## Pré-requisitos
 
-Para executar o backend localmente, você precisará de:
-
-- Node.js 20.19 ou versão compatível mais recente.
+- Node.js 22 ou versão compatível com as dependências do projeto.
 - npm.
 - PostgreSQL instalado e em execução.
 - Um banco de dados PostgreSQL para a aplicação.
-- Um segundo banco separado para os testes automatizados.
+- Um segundo banco separado para os testes automatizados do backend.
 
 O projeto pode ser executado localmente sem Docker.
 
 ---
 
-## Configuração do ambiente
+## Instalação e configuração
 
-### 1. Clone o repositório
-
-```bash
-git clone https://github.com/joao277/ReCasa.git
-cd ReCasa/backend
-```
-
-### 2. Instale as dependências
+### 1. Configure o backend
 
 ```bash
+cd backend
 npm install
 ```
 
-### 3. Configure o PostgreSQL
-
-Crie dois bancos de dados, um para a aplicação e outro exclusivamente para os testes.
-
-Exemplo utilizando o PostgreSQL:
+Crie os bancos PostgreSQL. Exemplo:
 
 ```sql
 CREATE DATABASE recasa;
 CREATE DATABASE recasa_test;
 ```
-
-Os nomes podem ser diferentes, desde que as URLs correspondentes sejam configuradas corretamente.
-
-### 4. Configure as variáveis de ambiente
 
 Copie o arquivo de exemplo:
 
@@ -234,63 +245,66 @@ Copie o arquivo de exemplo:
 cp .env.example .env
 ```
 
-No Windows PowerShell, caso não tenha o comando `cp` disponível:
+Configure as variáveis no arquivo `backend/.env`.
 
-```powershell
-Copy-Item .env.example .env
-```
-
-Configure o arquivo `.env` com os valores do seu ambiente:
-
-> O arquivo `.env.example` deve ser usado como referência. 
-
-### Variáveis de ambiente
+#### Variáveis de ambiente do backend
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
-| `NODE_ENV` | Não | Ambiente de execução: `development`, `test` ou `production`. Padrão: `development`. |
+| `NODE_ENV` | Não | `development`, `test` ou `production`. Padrão: `development`. |
 | `PORT` | Não | Porta HTTP do backend. Padrão: `3000`. |
-| `DATABASE_URL` | Sim | URL de conexão com o PostgreSQL utilizado pela aplicação. |
-| `TEST_DATABASE_URL` | Para testes | URL do banco exclusivo para os testes. O nome do banco precisa conter `test`. |
-| `JWT_SECRET` | Sim | Segredo utilizado para assinar e verificar os JWTs. Deve possuir pelo menos 32 caracteres. |
-| `JWT_EXPIRES_IN` | Não | Duração do token, utilizando `s`, `m`, `h` ou `d`. Padrão: `15m`. |
-| `FRONTEND_URLS` | Não | Lista de origens do frontend permitidas, separadas por vírgula. |
-| `API_ORIGIN` | Não | Origem pública da própria API, utilizada na lista de origens permitidas. Em desenvolvimento, o padrão é `http://localhost:PORT`. |
-| `COOKIE_SAME_SITE` | Não | Política `SameSite` do cookie: `lax`, `strict` ou `none`. Padrão: `lax`. |
-| `COOKIE_SECURE` | Não | Define se o cookie exige HTTPS. Em produção, o padrão é `true`. |
+| `DATABASE_URL` | Sim | URL de conexão com o PostgreSQL da aplicação. |
+| `TEST_DATABASE_URL` | Para testes | URL do banco exclusivo dos testes. O nome do banco deve conter `test`. |
+| `JWT_SECRET` | Sim | Segredo para assinar e verificar JWTs. Deve possuir pelo menos 32 caracteres. |
+| `JWT_EXPIRES_IN` | Não | Duração do token usando `s`, `m`, `h` ou `d`. Padrão: `15m`. |
+| `FRONTEND_URLS` | Não | Origens permitidas do frontend, separadas por vírgula. |
+| `API_ORIGIN` | Não | Origem pública da própria API, usada na configuração de origens permitidas. |
+| `COOKIE_SAME_SITE` | Não | Política `lax`, `strict` ou `none`. Padrão: `lax`. |
+| `COOKIE_SECURE` | Não | Define se o cookie exige HTTPS. Por padrão, é ativado em produção. |
 | `JUNTOS_SEFAZ_TOKEN` | Para pagamentos | Token de autenticação do ambiente de staging da Juntos Se Faz. |
-| `JUNTOS_SEFAZ_BASE_URL` | Não | URL base do gateway. Possui como padrão `https://www.juntosefaz.com.br/gateway/api/v1`. |
-| `ADMIN_NAME` | Para criar ADMIN | Nome do administrador criado pelo script `db:admin`. |
+| `JUNTOS_SEFAZ_BASE_URL` | Não | URL base do gateway. Padrão: `https://www.juntosefaz.com.br/gateway/api/v1`. |
+| `ADMIN_NAME` | Para criar ADMIN | Nome do administrador inicial. |
 | `ADMIN_EMAIL` | Para criar ADMIN | E-mail do administrador inicial. |
 | `ADMIN_PASSWORD` | Para criar ADMIN | Senha do administrador inicial. |
 
----
-
-## Executando o backend
-
-Os comandos a seguir devem ser executados dentro da pasta `backend`.
-
-### 1. Gerar o Prisma Client
+### 3. Configure o frontend
 
 ```bash
-npx prisma generate
+cd frontend
+npm install
 ```
 
-### 2. Aplicar as migrations
+Copie o arquivo de exemplo:
 
 ```bash
+cp .env.example .env.local
+```
+
+O arquivo `frontend/.env.local` deve conter a URL base da API:
+
+```env
+VITE_API_URL=http://localhost:3000/api
+```
+
+## Executando o projeto
+
+O backend e o frontend devem ser iniciados em terminais separados.
+
+### 1. Preparar o banco e o Prisma
+
+No terminal do backend:
+
+```bash
+cd backend
+npx prisma generate
 npx prisma migrate deploy
 ```
 
-Esse comando aplica as migrations existentes no banco indicado por `DATABASE_URL`.
+O primeiro comando gera o Prisma Client. O segundo aplica as migrations versionadas ao banco configurado em `DATABASE_URL`.
 
-Para criar uma nova migration durante o desenvolvimento do schema:
+### 2. Iniciar o backend
 
-```bash
-npx prisma migrate dev --name nome_da_migration
-```
-
-### 3. Iniciar em modo de desenvolvimento
+Ainda na pasta `backend`:
 
 ```bash
 npm run dev
@@ -302,25 +316,49 @@ Por padrão, a API ficará disponível em:
 http://localhost:3000
 ```
 
-### 4. Compilar o TypeScript
+### 3. Iniciar o frontend
+
+Em outro terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+O Vite exibirá no terminal o endereço local de acesso, normalmente:
+
+```text
+http://localhost:5173
+```
+
+### 4. Compilar o backend
+
+Na pasta `backend`:
 
 ```bash
 npm run build
 ```
 
-### 5. Executar a versão compilada
-
-Depois de compilar:
+Para iniciar a versão compilada:
 
 ```bash
 npm start
+```
+
+### 5. Verificar o frontend
+
+Na pasta `frontend`:
+
+```bash
+npm run lint
+npm run build
 ```
 
 ---
 
 ## Banco de dados e Prisma
 
-O schema do banco está em `prisma/schema.prisma`.
+O schema do banco está em `backend/prisma/schema.prisma`.
 
 Os principais modelos são:
 
@@ -332,17 +370,15 @@ Os principais modelos são:
 - `Payment`: pagamentos, chave de idempotência e dados retornados pelo gateway.
 - `PaymentEvent`: histórico de eventos relacionados ao processamento do pagamento.
 
-O Prisma Client é gerado em `src/generated/prisma` e a conexão PostgreSQL utiliza o adapter `@prisma/adapter-pg`.
+O Prisma Client é gerado em `backend/src/generated/prisma` e a conexão PostgreSQL utiliza o adapter `@prisma/adapter-pg`.
 
-As migrations versionadas em `prisma/migrations` são a referência para preparar o banco em uma instalação nova.
+As migrations versionadas em `backend/prisma/migrations` são a referência para preparar o banco em uma instalação nova.
 
 ---
 
 ## Criando o administrador
 
-O cadastro público cria usuários com perfil `CUSTOMER`. Para criar o primeiro administrador, utilize o script próprio.
-
-Configure previamente no `.env`:
+O cadastro público cria usuários com perfil `CUSTOMER`. Para criar o primeiro administrador, configure previamente no `backend/.env`:
 
 ```env
 ADMIN_NAME="Administrador"
@@ -350,7 +386,7 @@ ADMIN_EMAIL="admin@recasa.local"
 ADMIN_PASSWORD="SENHA_SEGURA"
 ```
 
-Execute:
+Execute dentro da pasta `backend`:
 
 ```bash
 npm run db:admin
@@ -361,31 +397,56 @@ O script:
 - Valida os dados utilizando o schema de cadastro do Zod.
 - Gera o hash da senha com bcrypt.
 - Cria o usuário com perfil `ADMIN`.
-- Não altera um administrador que já exista com o mesmo e-mail.
 - Não promove automaticamente um usuário `CUSTOMER` para administrador; se o e-mail já pertencer a um cliente, a operação é interrompida.
-
 
 ---
 
 ## Dados demonstrativos
 
-Para popular o banco com registros de demonstração:
+Para popular o banco com registros de demonstração, execute na pasta `backend`:
 
 ```bash
 npm run db:seed
 ```
 
-A seed cria dados fictícios para demonstrar:
-
-- Clientes.
-- Produtos em diferentes estados.
-- Pedidos pendentes, pagos, cancelados e expirados.
-- Pagamentos em diferentes estados.
-- Eventos de pagamento.
+A seed cria dados fictícios para demonstrar clientes, produtos em diferentes estados, pedidos, pagamentos e eventos de pagamento.
 
 A execução utiliza identificadores fixos e operações `upsert` sem sobrescrever registros existentes. Isso permite executar a seed novamente sem recriar os mesmos registros.
 
 **A seed é bloqueada em `NODE_ENV=production`.** Os registros criados são exclusivamente demonstrativos: não representam clientes, pedidos ou pagamentos reais, e os identificadores de gateway utilizados são fictícios.
+
+---
+
+## Frontend
+
+O frontend é uma SPA desenvolvida com React, TypeScript e Vite. A navegação é gerenciada pelo React Router.
+
+### Rotas da aplicação
+
+| Rota | Descrição | Acesso |
+| --- | --- | --- |
+| `/` | Página inicial | Público |
+| `/produtos` | Catálogo, busca e paginação | Público |
+| `/produtos/:id` | Detalhes e imagens do produto | Público |
+| `/login` | Login e cadastro | Público |
+| `/carrinho` | Carrinho e início do checkout | Público; autenticação para concluir pedido |
+| `/pedidos` | Histórico de pedidos | Autenticado |
+| `/pedidos/:id` | Detalhes do pedido e pagamento | Autenticado, respeitando propriedade |
+| `/admin` | Painel de pedidos, pagamentos e produtos | ADMIN |
+
+### Estado de autenticação
+
+O `AuthContext` consulta a sessão atual pela API e mantém os dados do usuário disponíveis para os componentes. O JWT é mantido em cookie `HttpOnly`; o frontend não precisa armazenar o token no `localStorage`.
+
+### Estado do carrinho
+
+O `CartContext` mantém os produtos selecionados e persiste o carrinho no `localStorage`. O carrinho é uma conveniência da interface: disponibilidade, preço e total são novamente validados pelo backend durante a criação do pedido.
+
+### Comunicação com a API
+
+As requisições são centralizadas em `frontend/src/services/api.ts`. O serviço utiliza `credentials: "include"` para permitir o envio de cookies nas chamadas autenticadas.
+
+O endereço da API é configurado pela variável `VITE_API_URL`.
 
 ---
 
@@ -398,7 +459,7 @@ Com o backend em execução, acesse:
 - **Swagger UI:** [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
 - **Especificação OpenAPI em JSON:** [http://localhost:3000/api/docs.json](http://localhost:3000/api/docs.json)
 
-A documentação apresenta os endpoints, parâmetros, schemas de entrada, autenticação e respostas documentadas.
+A documentação apresenta endpoints, parâmetros, schemas de entrada, autenticação e respostas documentadas.
 
 ### Principais endpoints
 
@@ -414,8 +475,8 @@ A documentação apresenta os endpoints, parâmetros, schemas de entrada, autent
 | Autenticação | `POST` | `/api/auth/register` | Público |
 | Autenticação | `POST` | `/api/auth/login` | Público |
 | Autenticação | `GET` | `/api/auth/me` | Autenticado |
-| Autenticação | `POST` | `/api/auth/logout` | Público + validação de origem |
-| Pedidos | `POST` | `/api/orders` | CUSTOMER ou ADMIN autenticado |
+| Autenticação | `POST` | `/api/auth/logout` | Validação de origem |
+| Pedidos | `POST` | `/api/orders` | Autenticado |
 | Pedidos | `GET` | `/api/orders` | Autenticado |
 | Pedidos | `GET` | `/api/orders/:id` | Proprietário do pedido |
 | Pedidos | `PATCH` | `/api/orders/:id/cancel` | Proprietário do pedido |
@@ -426,6 +487,9 @@ A documentação apresenta os endpoints, parâmetros, schemas de entrada, autent
 | Administração | `GET` | `/api/admin/orders/:id` | ADMIN |
 | Administração | `GET` | `/api/admin/payments` | ADMIN |
 | Administração | `GET` | `/api/admin/payments/:id` | ADMIN |
+| Administração | `GET` | `/api/admin/products` | ADMIN |
+
+---
 
 ## Autenticação e segurança
 
@@ -433,7 +497,7 @@ A documentação apresenta os endpoints, parâmetros, schemas de entrada, autent
 
 Após um login válido, o backend gera um JWT e o envia no cookie `recasa_token`.
 
-O cookie é configurado com:
+O cookie utiliza:
 
 - `HttpOnly`, impedindo o acesso direto ao cookie por JavaScript no navegador.
 - `SameSite`, conforme a variável `COOKIE_SAME_SITE`.
@@ -453,7 +517,9 @@ A autorização é aplicada no backend por middleware. Ocultar uma funcionalidad
 
 O backend aceita origens previamente configuradas em `FRONTEND_URLS` e a origem da API definida em `API_ORIGIN`.
 
-Para métodos que alteram estado (`POST`, `PUT`, `PATCH` e `DELETE`), o middleware verifica o cabeçalho `Origin` e rejeita origens não permitidas. Essa proteção complementa a configuração de CORS e é importante porque a autenticação utiliza cookies enviados automaticamente pelo navegador.
+Para métodos que alteram estado (`POST`, `PUT`, `PATCH` e `DELETE`), o middleware verifica o cabeçalho `Origin` e rejeita origens não permitidas. Essa proteção complementa a configuração de CORS e é importante porque a autenticação utiliza cookies enviados pelo navegador.
+
+Em produção, configure as origens reais do frontend e da API. Se frontend e backend estiverem em sites diferentes, a configuração de cookies deverá ser compatível com HTTPS e com a política `SameSite` adotada.
 
 ### Senhas e dados sensíveis
 
@@ -479,21 +545,6 @@ O ReCasa utiliza o gateway da [Juntos Se Faz](https://www.juntosefaz.com.br/gate
 **A integração é demonstrativa.** O ambiente de staging simula as respostas da API e não movimenta dinheiro real. Os códigos Pix retornados nesse ambiente não devem ser tratados como cobranças reais.
 
 Documentação do gateway: [Referência da API](https://www.juntosefaz.com.br/gateway/docs).
-
-### Configuração
-
-Defina no `.env`:
-
-```env
-JUNTOS_SEFAZ_TOKEN="SEU_TOKEN_DE_STAGING"
-JUNTOS_SEFAZ_BASE_URL="https://www.juntosefaz.com.br/gateway/api/v1"
-```
-
-O token é enviado pelo backend no cabeçalho:
-
-```http
-Authorization: Bearer SEU_TOKEN
-```
 
 ### Fluxo de criação do Pix
 
@@ -542,14 +593,9 @@ Corpo de exemplo:
 }
 ```
 
-As ações permitidas são:
+As ações permitidas são `approve`, `decline`, `cancel` e `expire`.
 
-- `approve`
-- `decline`
-- `cancel`
-- `expire`
-
-A simulação exige um pagamento pendente, uma identificação de gateway e um pedido ainda pendente. A aprovação também é impedida quando o prazo do pedido já expirou.
+A simulação exige um pagamento e um pedido em estados compatíveis com a operação. A aprovação também é impedida quando o prazo do pedido já expirou.
 
 **Aviso:** a simulação é uma funcionalidade de demonstração. Ela não representa confirmação bancária, webhook real ou recebimento de dinheiro.
 
@@ -583,7 +629,7 @@ export type RegisterDTO = z.infer<typeof registerSchema>;
 
 Assim, a validação em tempo de execução e o tipo utilizado pelo TypeScript partem da mesma definição.
 
-As mensagens de validação apresentadas pela API são escritas em português, incluindo mensagens específicas dos schemas, para manter respostas compreensíveis e consistentes para o consumidor da API.
+As mensagens de validação apresentadas pela API são escritas em português, incluindo mensagens específicas dos schemas.
 
 ### Tratamento centralizado de erros
 
@@ -619,33 +665,21 @@ A propriedade `errors` é incluída quando há detalhes de validação disponív
 
 ## Decisões técnicas
 
-Esta seção registra algumas decisões relevantes do desenvolvimento e os problemas que elas ajudam a evitar.
-
 ### 1. Por que não consultar o e-mail antes de cadastrar?
 
 O campo `email` possui uma restrição `@unique` no schema do Prisma, aplicada também como restrição de unicidade no PostgreSQL.
 
-Não é necessário realizar uma consulta prévia apenas para verificar se o e-mail já existe. Uma consulta seguida de criação não impediria uma condição de corrida: duas requisições simultâneas poderiam consultar o mesmo e-mail antes de qualquer uma inserir o registro.
+Uma consulta seguida de criação não impediria uma condição de corrida: duas requisições simultâneas poderiam consultar o mesmo e-mail antes de qualquer uma inserir o registro.
 
-A restrição única do banco é a garantia definitiva contra duplicidade, inclusive em operações concorrentes.
-
-Quando o Prisma retorna o erro `P2002`, o middleware global o converte em HTTP `409 Conflict`, informando que já existe um registro com aqueles dados.
+A restrição única do banco é a garantia definitiva contra duplicidade, inclusive em operações concorrentes. Quando o Prisma retorna o erro `P2002`, o middleware global o converte em HTTP `409 Conflict`.
 
 ### 2. Por que utilizar `select` nas consultas?
 
-Ao retornar dados de usuário, o Prisma utiliza `select` para solicitar somente os campos necessários.
-
-Por exemplo, a consulta de cadastro seleciona `id`, `name`, `email`, `role` e `createdAt`. O campo `passwordHash` não está nessa seleção.
-
-Isso significa que o objeto retornado por essa consulta sequer contém o hash da senha, reduzindo o risco de exposição acidental de informações sensíveis em respostas HTTP ou logs.
+Ao retornar dados de usuário, o Prisma utiliza `select` para solicitar somente os campos necessários. O campo `passwordHash` não faz parte das seleções usadas nas respostas públicas, reduzindo o risco de exposição acidental de informações sensíveis.
 
 ### 3. Por que o perfil não é recebido no cadastro público?
 
-O cadastro público não aceita o campo `role` enviado pelo cliente.
-
-O próprio banco define `CUSTOMER` como valor padrão para novos usuários. Dessa forma, uma pessoa não consegue criar uma conta administrativa simplesmente enviando `"role": "ADMIN"` no corpo da requisição.
-
-A criação de administradores é realizada por um script separado, com validação própria e acesso ao ambiente do servidor.
+O cadastro público não aceita o campo `role` enviado pelo cliente. O próprio banco define `CUSTOMER` como valor padrão para novos usuários. A criação de administradores é realizada por um script separado.
 
 ### 4. Por que manter a chamada ao gateway fora da transação do banco?
 
@@ -657,15 +691,23 @@ Por isso, o ReCasa persiste o estado inicial do pagamento, encerra a transação
 
 O preço de um produto pode mudar depois que um pedido é criado. O campo `unitPrice` em `OrderItem` preserva o valor aplicado no momento da compra e mantém o histórico financeiro consistente.
 
+### 6. Por que o carrinho não é a fonte de verdade?
+
+O carrinho no navegador melhora a experiência de navegação, mas seus dados podem ficar desatualizados. No checkout, o backend recebe os identificadores dos produtos e valida novamente disponibilidade e preço no banco. Isso evita confiar em valores enviados pelo cliente.
+
 ---
 
 ## Testes
 
 O backend utiliza Vitest para testes automatizados e Supertest para testar endpoints HTTP.
 
-A suíte contém 100+ testes unitários e de integração, incluindo fluxos de autenticação, produtos, pedidos, pagamentos, administração, validações e middlewares.
+A suíte cobre fluxos de autenticação, produtos, pedidos, pagamentos, administração, validações e middlewares. Na execução mais recente registrada durante o desenvolvimento, foram aprovados **124 testes**.
 
-### Executar todos os testes
+O frontend possui verificações estáticas com ESLint e compilação TypeScript/Vite; não há uma suíte de testes automatizados de interface documentada neste projeto.
+
+### Executar os testes do backend
+
+Na pasta `backend`:
 
 ```bash
 npm test
@@ -691,19 +733,55 @@ npm run test:watch
 npx vitest run tests/integration/auth.test.ts
 ```
 
-É necessario ajustar o caminho conforme o arquivo a executar.
+Ajuste o caminho conforme o arquivo desejado.
 
 ### Banco de testes
 
 Os testes utilizam `TEST_DATABASE_URL` e exigem um banco separado. O setup verifica se o nome do banco contém `test`, evitando executar a suíte acidentalmente no banco principal.
 
-Antes de executar os testes pela primeira vez, aplique as migrations também no banco de testes, apontando `DATABASE_URL` para ele:
+Antes de executar os testes pela primeira vez, aplique as migrations também no banco de testes. Configure temporariamente `DATABASE_URL` para apontar para `recasa_test` e execute:
 
 ```bash
 npx prisma migrate deploy
 ```
 
-Depois, restaure a configuração normal do `.env` para executar a aplicação.
+Depois, restaure `DATABASE_URL` para o banco principal.
+
+### Verificações do frontend
+
+Na pasta `frontend`:
+
+```bash
+npm run lint
+npm run build
+```
+
+---
+
+## Integração contínua
+
+O projeto utiliza GitHub Actions para executar verificações automaticamente em pushes para `main`, pull requests direcionados a `main` e execuções manuais (`workflow_dispatch`).
+
+O workflow está em `.github/workflows/ci.yml` e possui dois jobs:
+
+### Backend — build e testes
+
+1. Configura Node.js 22.
+2. Instala dependências com `npm ci`.
+3. Inicia um serviço PostgreSQL para os testes.
+4. Gera o Prisma Client.
+5. Aplica as migrations.
+6. Executa a suíte de testes.
+7. Compila o backend com TypeScript.
+
+### Frontend — lint e build
+
+1. Configura Node.js 22.
+2. Instala dependências com `npm ci`.
+3. Executa ESLint.
+4. Compila o frontend com TypeScript e Vite.
+
+O PostgreSQL usado pelo workflow é um serviço disponibilizado pelo próprio GitHub Actions. Não é necessário instalar Docker para executar o projeto localmente.
 
 ---
 
@@ -712,31 +790,19 @@ Depois, restaure a configuração normal do `.env` para executar a aplicação.
 Ferramentas de inteligência artificial foram utilizadas como apoio ao desenvolvimento do ReCasa:
 
 - **ChatGPT:** apoio no planejamento técnico, discussão de arquitetura, explicação de conceitos, análise de requisitos, revisão de código, depuração e elaboração de documentação.
-- **Claude:** apoio complementar em estudos, comparação de abordagens e dúvidas técnicas durante o desenvolvimento.
+- **Claude:** apoio complementar em estudos, comparação de abordagens, revisão de código e dúvidas técnicas durante o desenvolvimento.
 
-### Etapas em que foram utilizadas
+As ferramentas foram utilizadas como apoio em etapas como planejamento da arquitetura, discussão das regras de negócio, análise de consistência dos dados, depuração e revisão de implementações.
 
-As ferramentas foram utilizadas como apoio em diferentes etapas, incluindo:
+As sugestões geradas por IA não foram incorporadas automaticamente. As decisões foram avaliadas em relação ao código e às regras do projeto, e as implementações foram verificadas por leitura, revisão, build, testes automatizados e testes manuais dos fluxos.
 
-- Planejamento da arquitetura e divisão das responsabilidades do backend.
-- Discussão e revisão de regras de negócio relacionadas a pedidos, reservas e pagamentos.
-- Análise de possíveis condições de concorrência e consistência dos dados.
-- Apoio na implementação e depuração de funcionalidades.
-- Revisão de validações, autenticação, autorização e tratamento de erros.
-- Apoio na elaboração da documentação técnica.
-
-### Revisão e validação
-
-As sugestões geradas por IA não foram tratadas como verdade ou incorporadas automaticamente, tudo passou por uma peneira.
-
-As decisões foram avaliadas durante o desenvolvimento, comparadas com o código existente e ajustadas às regras do projeto. As implementações foram verificadas por meio de leitura e revisão do código, execução do build TypeScript, testes automatizados e testes manuais dos fluxos da API.
-
-O objetivo do uso dessas ferramentas foi acelerar a pesquisa e o aprendizado, apoiar a análise de alternativas, auxiliar na identificação de problemas e possibilitar fazer o codigo mais completo possível. A compreensão das regras de negócio, das decisões técnicas e do funcionamento do código é parte do próprio processo de desenvolvimento.
+O uso dessas ferramentas teve como objetivo apoiar a pesquisa e o aprendizado, comparar alternativas e auxiliar na identificação de problemas. A compreensão das regras de negócio, das decisões técnicas e do funcionamento do código fez parte do processo de desenvolvimento.
 
 ---
 
-## Repositório
+## Limitações conhecidas
 
-[https://github.com/joao277/ReCasa](https://github.com/joao277/ReCasa)
-
-Desenvolvido como projeto técnico para o desafio de Desenvolvedor Full Stack Júnior da Juntos Se Faz.
+- O gateway Pix está configurado para staging; não há processamento de pagamentos reais.
+- As ações de aprovação, recusa, cancelamento e expiração são simulações administrativas do ambiente demonstrativo.
+- O projeto ainda não está publicado em ambiente de produção.
+- O carrinho é armazenado localmente no navegador; a disponibilidade e os preços são revalidados pelo backend no checkout.
