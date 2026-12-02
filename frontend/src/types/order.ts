@@ -31,14 +31,19 @@ export interface OrderPaymentEvent {
   id: string;
   type: string;
   description: string;
+  metadata?: unknown;
   createdAt: string;
 }
 
 export interface OrderPayment {
   id: string;
+  orderId?: string;
   amount: string;
   method: "PIX";
   status: PaymentStatus;
+  idempotencyKey?: string;
+  gatewayId?: string | null;
+  gatewayStatus?: string | null;
   pixCode: string | null;
   pixExpiresAt: string | null;
   createdAt: string;

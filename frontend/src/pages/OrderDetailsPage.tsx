@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Check, CheckCircle2, Clock3, Copy, LoaderCircle, Package, PackageOpen, QrCode, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Clock3, Copy, LoaderCircle, Package, PackageOpen, QrCode, RefreshCw, XCircle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api, apiRequest } from "../services/api";
 import type { ApiSuccessResponse } from "../types/api";
 import type { Order, OrderPayment, OrderStatus, PaymentStatus } from "../types/order";
 import "./OrderDetailsPage.css";
+import "./OrderActions.css";
 
 const orderStatusLabels: Record<OrderStatus, string> = {
   PENDING: "Aguardando pagamento",
@@ -37,6 +38,12 @@ const retryablePaymentStatuses: PaymentStatus[] = [
   "EXPIRED",
 ];
 
+const activePaymentStatuses: PaymentStatus[] = [
+  "PENDING",
+  "PROCESSING",
+  "APPROVED",
+];
+
 function formatPrice(price: number | string) {
   return Number(price).toLocaleString("pt-BR", {
     style: "currency",
@@ -60,8 +67,10 @@ function OrderDetailsPage() {
   const [payment, setPayment] = useState<OrderPayment | null>(null);
   const [loading, setLoading] = useState(true);
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
   const [error, setError] = useState("");
   const [paymentError, setPaymentError] = useState("");
+  const [cancelError, setCancelError] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -82,7 +91,22 @@ function OrderDetailsPage() {
       );
 
       setOrder(response.data);
-      setPayment(response.data.payments?.[0] ?? null);
+
+      const latestPayment = response.data.payments?.[0] ?? null;
+
+      if (latestPayment) {
+        try {
+          const paymentResponse = await api.get<ApiSuccessResponse<OrderPayment>>(
+            `/payments/${latestPayment.id}`
+          );
+
+          setPayment(paymentResponse.data);
+        } catch {
+          setPayment(latestPayment);
+        }
+      } else {
+        setPayment(null);
+      }
 
       return response.data;
     } catch (err) {
@@ -179,6 +203,38 @@ function OrderDetailsPage() {
     await loadOrder();
   }
 
+  async function handleCancelOrder() {
+    if (!order || cancelLoading) return;
+
+    const confirmed = window.confirm(
+      "Tem certeza de que deseja cancelar este pedido? Os produtos reservados serão liberados."
+    );
+
+    if (!confirmed) return;
+
+    setCancelError("");
+    setCancelLoading(true);
+
+    try {
+      const response = await api.patch<ApiSuccessResponse<Order>>(
+        `/orders/${order.id}/cancel`
+      );
+
+      setOrder(response.data);
+      setPayment(response.data.payments?.[0] ?? null);
+    } catch (err) {
+      setCancelError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível cancelar o pedido."
+      );
+
+      await loadOrder(false);
+    } finally {
+      setCancelLoading(false);
+    }
+  }
+
   const orderExpired = order
     ? new Date(order.expiresAt).getTime() <= Date.now()
     : false;
@@ -187,6 +243,10 @@ function OrderDetailsPage() {
     order?.status === "PENDING" &&
     !orderExpired &&
     (!payment || retryablePaymentStatuses.includes(payment.status));
+
+  const canCancelOrder =
+    order?.status === "PENDING" &&
+    (!payment || !activePaymentStatuses.includes(payment.status));
 
   const hasPendingPayment = payment?.status === "PENDING";
   const paymentProcessing = payment?.status === "PROCESSING";
@@ -214,8 +274,8 @@ function OrderDetailsPage() {
             <PackageOpen size={42} />
             <h1>Não foi possível carregar o pedido</h1>
             <p>{error || "Pedido não encontrado."}</p>
-            <Link to="/produtos" className="order-primary-button">
-              Voltar ao catálogo
+            <Link to="/pedidos" className="order-primary-button">
+              Voltar aos meus pedidos
             </Link>
           </div>
         </div>
@@ -226,9 +286,9 @@ function OrderDetailsPage() {
   return (
     <section className="inner-page order-details-page">
       <div className="page-container">
-        <Link to="/produtos" className="order-back-link">
+        <Link to="/pedidos" className="order-back-link">
           <ArrowLeft size={17} />
-          Voltar ao catálogo
+          Meus pedidos
         </Link>
 
         <div className="order-success-heading">
@@ -317,6 +377,55 @@ function OrderDetailsPage() {
             <span>Total do pedido</span>
             <strong>{formatPrice(order.total)}</strong>
           </div>
+
+          {canCancelOrder && (
+            <>
+              <div className="order-details-divider" />
+
+              <div className="order-cancel-section">
+                <div>
+                  <strong>Deseja desistir desta compra?</strong>
+                  <p>
+                    Ao cancelar, os produtos reservados serão liberados
+                    para outros clientes.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="order-cancel-button"
+                  onClick={handleCancelOrder}
+                  disabled={cancelLoading}
+                >
+                  {cancelLoading ? (
+                    <>
+                      <LoaderCircle className="loading-spinner" size={17} />
+                      Cancelando...
+                    </>
+                  ) : (
+                    <>
+                      <XCircle size={17} />
+                      Cancelar pedido
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          )}
+
+          {cancelError && (
+            <div className="order-action-error" role="alert">
+              {cancelError}
+            </div>
+          )}
+
+          {payment && activePaymentStatuses.includes(payment.status) && (
+            <div className="order-cancel-restriction">
+              Este pedido possui um pagamento ativo. O cancelamento não está
+              disponível enquanto o pagamento estiver pendente, em
+              processamento ou aprovado.
+            </div>
+          )}
 
           <div className="order-details-divider" />
 

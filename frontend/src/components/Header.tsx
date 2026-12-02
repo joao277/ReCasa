@@ -38,6 +38,12 @@ function Header() {
           <NavLink to="/produtos">
             Produtos
           </NavLink>
+
+          {user && (
+            <NavLink to="/pedidos">
+              Meus pedidos
+            </NavLink>
+          )}
         </nav>
 
         <div className="header-actions">
