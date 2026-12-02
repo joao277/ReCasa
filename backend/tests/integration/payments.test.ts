@@ -666,8 +666,6 @@ describe("Pagamentos - integração", () => {
 
       const paymentId = paymentResponse.body.data.id;
 
-      // Simula uma inconsistência externa:
-      // o produto deixou de estar reservado antes da aprovação local.
       await prisma.product.update({
         where: { id: product.id },
         data: { status: "AVAILABLE" },
