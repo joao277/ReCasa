@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Eye, LoaderCircle, RefreshCw, ShieldCheck, UserRound, X, XCircle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -171,6 +171,7 @@ function AdminPage() {
 
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderDetails | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<AdminPaymentDetails | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -222,6 +223,15 @@ function AdminPage() {
       setLoading(false);
     }
   }, [tab, orderStatus, paymentStatus, page, retry]);
+
+  useEffect(() => {
+    if (selectedOrder || selectedPayment) {
+      detailRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }, [selectedOrder, selectedPayment]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -615,7 +625,7 @@ function AdminPage() {
         </div>
 
         {(detailLoading || detailError || activeDetail) && (
-          <section className="admin-detail-card">
+          <section className="admin-detail-card" ref={detailRef} style={{ scrollMarginTop: "24px" }}>
             <div className="admin-detail-heading">
               <div>
                 <span className="eyebrow">Consulta detalhada</span>
