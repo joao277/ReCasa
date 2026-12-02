@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Eye, LoaderCircle, RefreshCw, ShieldCheck, UserRound, X, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Eye, LoaderCircle, Package, RefreshCw, ShieldCheck, UserRound, X, XCircle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../services/api";
 import type { ApiListResponse, ApiSuccessResponse } from "../types/api";
 import type { OrderStatus, PaymentStatus } from "../types/order";
 import "./AdminPage.css";
+import AdminProductsPage from "./AdminProductsPage";
 
-type AdminTab = "orders" | "payments";
+type AdminTab = "orders" | "payments" | "products";
 type PaymentAction = "approve" | "decline" | "cancel" | "expire";
 
 interface AdminUser {
@@ -182,6 +183,11 @@ function AdminPage() {
   const [retry, setRetry] = useState(0);
 
   const loadData = useCallback(async () => {
+  if (tab === "products") {
+    setLoading(false);
+    setError("");
+    return;
+  }
     setLoading(true);
     setError("");
     setSelectedOrder(null);
@@ -413,7 +419,21 @@ function AdminPage() {
             <CreditCard size={18} />
             Pagamentos
           </button>
+
+          <button
+            type="button"
+            className={tab === "products" ? "active" : ""}
+            onClick={() => changeTab("products")}
+          >
+            <Package size={18} />
+            Produtos
+          </button>
         </div>
+
+         {tab === "products" ? (
+          <AdminProductsPage embedded />
+        ) : (
+          <>
 
         <div className="admin-list-card">
           <div className="admin-list-heading">
@@ -623,6 +643,9 @@ function AdminPage() {
             </div>
           )}
         </div>
+        
+        </>
+        )}
 
         {(detailLoading || detailError || activeDetail) && (
           <section className="admin-detail-card" ref={detailRef} style={{ scrollMarginTop: "24px" }}>

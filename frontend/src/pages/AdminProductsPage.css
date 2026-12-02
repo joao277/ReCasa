@@ -570,3 +570,14 @@
     width: 100%;
   }
 }
+
+.admin-products-page--embedded {
+  min-height: auto;
+  padding: 0;
+  background: transparent;
+}
+
+.admin-products-container--embedded {
+  width: 100%;
+  margin: 0;
+}

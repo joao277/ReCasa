@@ -46,7 +46,7 @@ function formatPrice(value: string) {
   });
 }
 
-function AdminProductsPage() {
+function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
 
@@ -115,7 +115,7 @@ function AdminProductsPage() {
 
     if (!user) {
       navigate("/login", {
-        state: { from: "/admin/produtos" },
+        state: { from: embedded ? "/admin" : "/admin/produtos" },
         replace: true,
       });
       return;
@@ -124,7 +124,7 @@ function AdminProductsPage() {
     if (user.role !== "ADMIN") {
       navigate("/", { replace: true });
     }
-  }, [user, authLoading, navigate]);
+  }, [user, authLoading, navigate, embedded]);
 
   useEffect(() => {
     if (authLoading || user?.role !== "ADMIN") return;
@@ -273,7 +273,11 @@ function AdminProductsPage() {
 
   if (authLoading || !user || user.role !== "ADMIN") {
     return (
-      <section className="admin-products-page">
+      <section
+        className={`admin-products-page ${
+          embedded ? "admin-products-page--embedded" : ""
+        }`}
+      >
         <div className="admin-products-feedback">
           <LoaderCircle className="loading-spinner" size={34} />
           <p>Verificando acesso administrativo...</p>
@@ -283,26 +287,38 @@ function AdminProductsPage() {
   }
 
   return (
-    <section className="admin-products-page">
-      <div className="admin-products-container">
-        <Link to="/admin" className="admin-products-back">
-          <ArrowLeft size={17} />
-          Voltar ao painel administrativo
-        </Link>
+    <section
+      className={`admin-products-page ${
+        embedded ? "admin-products-page--embedded" : ""
+      }`}
+    >
+      <div
+        className={`admin-products-container ${
+          embedded ? "admin-products-container--embedded" : ""
+        }`}
+      >
+        {!embedded && (
+          <>
+            <Link to="/admin" className="admin-products-back">
+              <ArrowLeft size={17} />
+              Voltar ao painel administrativo
+            </Link>
 
-        <header className="admin-products-heading">
-          <div className="admin-products-heading-icon">
-            <Package size={25} />
-          </div>
+            <header className="admin-products-heading">
+              <div className="admin-products-heading-icon">
+                <Package size={25} />
+              </div>
 
-          <div>
-            <span className="eyebrow">Área restrita</span>
-            <h1>Gerenciar produtos</h1>
-            <p>
-              Cadastre, consulte, edite e remova produtos do catálogo da ReCasa.
-            </p>
-          </div>
-        </header>
+              <div>
+                <span className="eyebrow">Área restrita</span>
+                <h1>Gerenciar produtos</h1>
+                <p>
+                  Cadastre, consulte, edite e remova produtos do catálogo da ReCasa.
+                </p>
+              </div>
+            </header>
+          </>
+        )}
 
         <div className="admin-products-card">
           <div className="admin-products-toolbar">
