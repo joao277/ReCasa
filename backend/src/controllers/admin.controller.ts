@@ -1,7 +1,6 @@
-
 import type { Request, Response } from "express";
-import { adminOrdersQuerySchema, adminPaymentsQuerySchema } from "../schemas/admin.schema.js";
-import { listAdminOrders, getAdminOrderById, listAdminPayments, getAdminPaymentById } from "../services/admin.service.js";
+import { adminOrdersQuerySchema, adminPaymentsQuerySchema, adminProductsQuerySchema } from "../schemas/admin.schema.js";
+import { listAdminOrders, getAdminOrderById, listAdminPayments, getAdminPaymentById, listAdminProducts } from "../services/admin.service.js";
 
 export async function getAdminOrders(
   req: Request,
@@ -54,5 +53,20 @@ export async function getAdminPayment(
   return res.status(200).json({
     status: "success",
     data: payment,
+  });
+}
+
+export async function getAdminProducts(
+  req: Request,
+  res: Response,
+) {
+  const query = adminProductsQuerySchema.parse(req.query);
+
+  const result = await listAdminProducts(query);
+
+  return res.status(200).json({
+    status: "success",
+    data: result.items,
+    pagination: result.pagination,
   });
 }

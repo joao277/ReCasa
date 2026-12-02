@@ -1,4 +1,3 @@
-
 import { z } from "zod";
 import { paginationQuerySchema } from "./pagination.schema.js";
 
@@ -51,5 +50,21 @@ export const adminPaymentsQuerySchema = paginationQuerySchema.extend({
   ]).default("desc"),
 });
 
+export const adminProductsQuerySchema = paginationQuerySchema.extend({
+  status: z.enum([
+    "AVAILABLE",
+    "RESERVED",
+    "SOLD",
+  ]).optional(),
+
+  search: z.string()
+    .trim()
+    .max(120, {
+      error: "A busca deve ter no máximo 120 caracteres.",
+    })
+    .optional(),
+});
+
 export type AdminOrdersQueryDTO = z.infer<typeof adminOrdersQuerySchema>;
 export type AdminPaymentsQueryDTO = z.infer<typeof adminPaymentsQuerySchema>;
+export type AdminProductsQueryDTO = z.infer<typeof adminProductsQuerySchema>;

@@ -1,8 +1,7 @@
-
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/database.js";
 import { AppError } from "../utils/AppError.js";
-import type { AdminOrdersQueryDTO, AdminPaymentsQueryDTO } from "../schemas/admin.schema.js";
+import type { AdminOrdersQueryDTO, AdminPaymentsQueryDTO, AdminProductsQueryDTO } from "../schemas/admin.schema.js";
 import { createPaginatedResult, getPaginationParams } from "../utils/pagination.js";
 
 function getOrderOrderBy(
@@ -296,4 +295,53 @@ export async function getAdminPaymentById(
   }
 
   return payment;
+}
+
+export async function listAdminProducts(
+  query: AdminProductsQueryDTO,
+) {
+  const { page, limit } = query;
+  const { skip, take } = getPaginationParams(page, limit);
+
+  const where: Prisma.ProductWhereInput = {
+    ...(query.status && {
+      status: query.status,
+    }),
+    ...(query.search && {
+      name: {
+        contains: query.search,
+        mode: "insensitive",
+      },
+    }),
+  };
+
+  const [products, totalItems] = await prisma.$transaction([
+    prisma.product.findMany({
+      where,
+      include: {
+        images: {
+          orderBy: {
+            position: "asc",
+          },
+        },
+      },
+      skip,
+      take,
+      orderBy: [
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+    }),
+
+    prisma.product.count({
+      where,
+    }),
+  ]);
+
+  return createPaginatedResult(
+    products,
+    totalItems,
+    page,
+    limit,
+  );
 }
