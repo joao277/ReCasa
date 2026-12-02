@@ -1,5 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
-import { House, Search, UserRound, LogOut, ShoppingBag } from "lucide-react";
+import { House, Search, UserRound, LogOut, ShoppingBag, ShieldCheck } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "../contexts/CartContext";
 import "./Header.css";
@@ -39,9 +39,16 @@ function Header() {
             Produtos
           </NavLink>
 
-          {user && (
+          {user && user.role === "CUSTOMER" && (
             <NavLink to="/pedidos">
               Meus pedidos
+            </NavLink>
+          )}
+
+          {user?.role === "ADMIN" && (
+            <NavLink to="/admin">
+              <ShieldCheck size={15} />
+              Administração
             </NavLink>
           )}
         </nav>

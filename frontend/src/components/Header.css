@@ -29,3 +29,9 @@
   font-size: 9px;
   font-weight: 800;
 }
+
+.main-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
