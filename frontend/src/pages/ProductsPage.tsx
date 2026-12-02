@@ -25,18 +25,17 @@ function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") ?? "";
 
-  const [searchInput, setSearchInput] = useState(search);
   const [products, setProducts] = useState<Product[]>([]);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pageState, setPageState] = useState({
+    search,
+    page: 1,
+  });
+  const currentPage = pageState.search === search ? pageState.page : 1;
+
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    setSearchInput(search);
-    setCurrentPage(1);
-  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -91,7 +90,13 @@ function ProductsPage() {
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const value = searchInput.trim();
+    const formData = new FormData(event.currentTarget);
+    const value = String(formData.get("search") ?? "").trim();
+
+    setPageState({
+      search: value,
+      page: 1,
+    });
 
     if (value) {
       setSearchParams({ search: value });
@@ -101,8 +106,11 @@ function ProductsPage() {
   }
 
   function handleClearSearch() {
-    setSearchInput("");
     setSearchParams({});
+    setPageState({
+      search: "",
+      page: 1,
+    });
   }
 
   return (
@@ -120,10 +128,11 @@ function ProductsPage() {
           <Search size={19} />
 
           <input
+            key={search}
             type="search"
+            name="search"
             placeholder="O que você está procurando?"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
+            defaultValue={search}
           />
 
           <button type="submit">Buscar</button>
@@ -250,7 +259,12 @@ function ProductsPage() {
                 <button
                   type="button"
                   disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
+                  onClick={() =>
+                    setPageState({
+                      search,
+                      page: currentPage - 1,
+                    })
+                  }
                   aria-label="Página anterior"
                 >
                   <ChevronLeft size={19} />
@@ -263,7 +277,12 @@ function ProductsPage() {
                 <button
                   type="button"
                   disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
+                  onClick={() =>
+                    setPageState({
+                      search,
+                      page: currentPage + 1,
+                    })
+                  }
                   aria-label="Próxima página"
                 >
                   <ChevronRight size={19} />

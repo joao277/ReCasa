@@ -75,9 +75,6 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
   const [deletingId, setDeletingId] = useState("");
 
   const loadProducts = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     const params = new URLSearchParams({
       page: String(page),
       limit: String(ITEMS_PER_PAGE),
@@ -98,6 +95,7 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
 
       setProducts(response.data);
       setPagination(response.pagination);
+      setError("");
     } catch (err) {
       setProducts([]);
       setError(
@@ -108,7 +106,7 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [page, search, status, retry]);
+  }, [page, search, status]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -130,10 +128,12 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
     if (authLoading || user?.role !== "ADMIN") return;
 
     void loadProducts();
-  }, [authLoading, user, loadProducts]);
+  }, [authLoading, user, loadProducts, retry]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLoading(true);
+    setError("");
     setSearch(searchInput.trim());
     setPage(1);
   }
@@ -228,6 +228,8 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
       setFormOpen(false);
       setEditingProduct(null);
       setFormData(emptyForm);
+      setLoading(true);
+      setError("");
       setRetry((current) => current + 1);
     } catch (err) {
       setFormError(
@@ -254,6 +256,8 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
 
     try {
       await api.delete(`/products/${product.id}`);
+
+      setLoading(true);
 
       if (products.length === 1 && page > 1) {
         setPage((current) => current - 1);
@@ -357,6 +361,8 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
               aria-label="Filtrar por situação"
               value={status}
               onChange={(event) => {
+                setLoading(true);
+                setError("");
                 setStatus(event.target.value as ProductStatus | "");
                 setPage(1);
               }}
@@ -370,7 +376,11 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
             <button
               type="button"
               className="admin-products-refresh"
-              onClick={() => setRetry((current) => current + 1)}
+              onClick={() => {
+                setLoading(true);
+                setError("");
+                setRetry((current) => current + 1);
+              }}
               disabled={loading}
               aria-label="Atualizar produtos"
             >
@@ -383,7 +393,11 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
               <p>{error}</p>
               <button
                 type="button"
-                onClick={() => setRetry((current) => current + 1)}
+                onClick={() => {
+                  setLoading(true);
+                  setError("");
+                  setRetry((current) => current + 1);
+                }}
               >
                 Tentar novamente
               </button>
@@ -519,7 +533,10 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
               <div>
                 <button
                   type="button"
-                  onClick={() => setPage((current) => current - 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((current) => current - 1);
+                  }}
                   disabled={page <= 1}
                   aria-label="Página anterior"
                 >
@@ -528,7 +545,10 @@ function AdminProductsPage({ embedded = false }: { embedded?: boolean }) {
 
                 <button
                   type="button"
-                  onClick={() => setPage((current) => current + 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((current) => current + 1);
+                  }}
                   disabled={page >= pagination.totalPages}
                   aria-label="Próxima página"
                 >

@@ -73,14 +73,9 @@ function OrderDetailsPage() {
   const [cancelError, setCancelError] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [copied, setCopied] = useState(false);
+  const [expiredOrderId, setExpiredOrderId] = useState<string | null>(null);
 
   const loadOrder = useCallback(async (showLoading = true): Promise<Order | null> => {
-    if (showLoading) {
-      setLoading(true);
-    }
-
-    setError("");
-
     try {
       if (!id) {
         throw new Error("Identificador do pedido inválido.");
@@ -90,6 +85,7 @@ function OrderDetailsPage() {
         `/orders/${id}`
       );
 
+      setError("");
       setOrder(response.data);
 
       const latestPayment = response.data.payments?.[0] ?? null;
@@ -137,6 +133,21 @@ function OrderDetailsPage() {
 
     void loadOrder();
   }, [id, user, authLoading, navigate, loadOrder]);
+
+  useEffect(() => {
+    if (!order) return;
+
+    const orderId = order.id;
+    const expirationTime = new Date(order.expiresAt).getTime();
+
+    const timeout = window.setTimeout(() => {
+      setExpiredOrderId(orderId);
+    }, Math.max(expirationTime - Date.now(), 0));
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [order?.id, order?.expiresAt]);
 
   async function handleCreatePix() {
     if (!order || paymentLoading) return;
@@ -200,6 +211,7 @@ function OrderDetailsPage() {
   async function handleRefresh() {
     setPaymentError("");
     setCopied(false);
+    setLoading(true);
     await loadOrder();
   }
 
@@ -236,7 +248,7 @@ function OrderDetailsPage() {
   }
 
   const orderExpired = order
-    ? new Date(order.expiresAt).getTime() <= Date.now()
+    ? order.status === "EXPIRED" || expiredOrderId === order.id
     : false;
 
   const canCreatePix =

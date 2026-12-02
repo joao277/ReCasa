@@ -41,9 +41,6 @@ function OrdersPage() {
   const [retry, setRetry] = useState(0);
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const response = await api.get<ApiListResponse<Order>>(
         `/orders?page=${page}&limit=10`
@@ -52,6 +49,7 @@ function OrdersPage() {
       setOrders(response.data);
       setTotalPages(response.pagination.totalPages);
       setTotalItems(response.pagination.totalItems);
+      setError("");
     } catch (err) {
       setError(
         err instanceof Error
@@ -61,7 +59,7 @@ function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, retry]);
+  }, [page]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -75,7 +73,7 @@ function OrdersPage() {
     }
 
     void loadOrders();
-  }, [user, authLoading, navigate, loadOrders]);
+  }, [user, authLoading, navigate, loadOrders, retry]);
 
   if (authLoading || loading) {
     return (
@@ -113,7 +111,11 @@ function OrdersPage() {
             <p>{error}</p>
             <button
               type="button"
-              onClick={() => setRetry((current) => current + 1)}
+              onClick={() => {
+                setLoading(true);
+                setError("");
+                setRetry((current) => current + 1);
+              }}
             >
               Tentar novamente
             </button>
@@ -222,7 +224,10 @@ function OrdersPage() {
               <div className="orders-pagination">
                 <button
                   type="button"
-                  onClick={() => setPage((current) => current - 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((current) => current - 1);
+                  }}
                   disabled={page <= 1}
                   aria-label="Página anterior"
                 >
@@ -236,7 +241,10 @@ function OrdersPage() {
 
                 <button
                   type="button"
-                  onClick={() => setPage((current) => current + 1)}
+                  onClick={() => {
+                    setLoading(true);
+                    setPage((current) => current + 1);
+                  }}
                   disabled={page >= totalPages}
                   aria-label="Próxima página"
                 >

@@ -183,15 +183,9 @@ function AdminPage() {
   const [retry, setRetry] = useState(0);
 
   const loadData = useCallback(async () => {
-  if (tab === "products") {
-    setLoading(false);
-    setError("");
-    return;
-  }
-    setLoading(true);
-    setError("");
-    setSelectedOrder(null);
-    setSelectedPayment(null);
+    if (tab === "products") {
+      return;
+    }
 
     try {
       const status = tab === "orders" ? orderStatus : paymentStatus;
@@ -219,6 +213,10 @@ function AdminPage() {
         setPayments(response.data);
         setPagination(response.pagination);
       }
+
+      setError("");
+      setSelectedOrder(null);
+      setSelectedPayment(null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -228,7 +226,7 @@ function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, orderStatus, paymentStatus, page, retry]);
+  }, [tab, orderStatus, paymentStatus, page]);
 
   useEffect(() => {
     if (selectedOrder || selectedPayment) {
@@ -256,11 +254,12 @@ function AdminPage() {
     }
 
     void loadData();
-  }, [user, authLoading, navigate, loadData]);
+  }, [user, authLoading, navigate, loadData, retry]);
 
   function changeTab(nextTab: AdminTab) {
     setTab(nextTab);
     setPage(1);
+    setLoading(nextTab !== "products");
     setError("");
     setDetailError("");
     setActionError("");
@@ -336,6 +335,7 @@ function AdminPage() {
 
       setSelectedPayment(response.data);
 
+      setLoading(true);
       await loadData();
     } catch (err) {
       setActionError(
@@ -430,221 +430,238 @@ function AdminPage() {
           </button>
         </div>
 
-         {tab === "products" ? (
+        {tab === "products" ? (
           <AdminProductsPage embedded />
         ) : (
           <>
-
-        <div className="admin-list-card">
-          <div className="admin-list-heading">
-            <div>
-              <h2>{tab === "orders" ? "Pedidos da loja" : "Pagamentos da loja"}</h2>
-              <p>
-                {tab === "orders"
-                  ? "Consulte os pedidos realizados pelos clientes."
-                  : "Consulte transações e execute ações de simulação."}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="admin-refresh-button"
-              onClick={() => setRetry((current) => current + 1)}
-              disabled={loading}
-              aria-label="Atualizar lista"
-            >
-              <RefreshCw size={17} />
-              Atualizar
-            </button>
-          </div>
-
-          <div className="admin-filters">
-            <label htmlFor="admin-status-filter">Filtrar por situação</label>
-
-            <select
-              id="admin-status-filter"
-              value={tab === "orders" ? orderStatus : paymentStatus}
-              onChange={(event) => {
-                if (tab === "orders") {
-                  setOrderStatus(event.target.value);
-                } else {
-                  setPaymentStatus(event.target.value);
-                }
-
-                setPage(1);
-              }}
-            >
-              <option value="">Todas as situações</option>
-
-              {tab === "orders" ? (
-                <>
-                  <option value="PENDING">Aguardando pagamento</option>
-                  <option value="PAID">Pago</option>
-                  <option value="CANCELLED">Cancelado</option>
-                  <option value="EXPIRED">Expirado</option>
-                </>
-              ) : (
-                <>
-                  <option value="PENDING">Pendente</option>
-                  <option value="PROCESSING">Processando</option>
-                  <option value="APPROVED">Aprovado</option>
-                  <option value="DECLINED">Recusado</option>
-                  <option value="CANCELLED">Cancelado</option>
-                  <option value="EXPIRED">Expirado</option>
-                  <option value="FAILED">Falha</option>
-                </>
-              )}
-            </select>
-          </div>
-
-          {error && (
-            <div className="admin-error" role="alert">
-              <p>{error}</p>
-              <button type="button" onClick={() => setRetry((current) => current + 1)}>
-                Tentar novamente
-              </button>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="admin-feedback">
-              <LoaderCircle className="loading-spinner" size={30} />
-              <p>Carregando registros...</p>
-            </div>
-          ) : !error && tab === "orders" && orders.length === 0 ? (
-            <div className="admin-empty">
-              <ClipboardList size={30} />
-              <p>Nenhum pedido encontrado.</p>
-            </div>
-          ) : !error && tab === "payments" && payments.length === 0 ? (
-            <div className="admin-empty">
-              <CreditCard size={30} />
-              <p>Nenhum pagamento encontrado.</p>
-            </div>
-          ) : !error && tab === "orders" ? (
-            <div className="admin-table-wrapper">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Pedido</th>
-                    <th>Cliente</th>
-                    <th>Data</th>
-                    <th>Produtos</th>
-                    <th>Total</th>
-                    <th>Status</th>
-                    <th></th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td className="admin-id-cell">#{shortId(order.id)}</td>
-                      <td>
-                        <strong>{order.user.name}</strong>
-                        <small>{order.user.email}</small>
-                      </td>
-                      <td>{formatDate(order.createdAt)}</td>
-                      <td>{order._count.items}</td>
-                      <td className="admin-price-cell">{formatPrice(order.total)}</td>
-                      <td>
-                        <span className={`admin-status admin-status--${order.status}`}>
-                          {orderStatusLabels[order.status]}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="admin-view-button"
-                          onClick={() => void openOrder(order.id)}
-                        >
-                          <Eye size={16} />
-                          Detalhes
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : !error ? (
-            <div className="admin-table-wrapper">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Pagamento</th>
-                    <th>Pedido</th>
-                    <th>Cliente</th>
-                    <th>Data</th>
-                    <th>Valor</th>
-                    <th>Status</th>
-                    <th></th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {payments.map((payment) => (
-                    <tr key={payment.id}>
-                      <td className="admin-id-cell">#{shortId(payment.id)}</td>
-                      <td className="admin-id-cell">#{shortId(payment.order.id)}</td>
-                      <td>
-                        <strong>{payment.order.user.name}</strong>
-                        <small>{payment.order.user.email}</small>
-                      </td>
-                      <td>{formatDate(payment.createdAt)}</td>
-                      <td className="admin-price-cell">{formatPrice(payment.amount)}</td>
-                      <td>
-                        <span className={`admin-status admin-status--${payment.status}`}>
-                          {paymentStatusLabels[payment.status]}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="admin-view-button"
-                          onClick={() => void openPayment(payment.id)}
-                        >
-                          <Eye size={16} />
-                          Detalhes
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {!loading && !error && pagination && pagination.totalPages > 1 && (
-            <div className="admin-pagination">
-              <span>
-                {pagination.totalItems} registros · Página {page} de {pagination.totalPages}
-              </span>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setPage((current) => current - 1)}
-                  disabled={page <= 1}
-                  aria-label="Página anterior"
-                >
-                  <ChevronLeft size={18} />
-                </button>
+            <div className="admin-list-card">
+              <div className="admin-list-heading">
+                <div>
+                  <h2>{tab === "orders" ? "Pedidos da loja" : "Pagamentos da loja"}</h2>
+                  <p>
+                    {tab === "orders"
+                      ? "Consulte os pedidos realizados pelos clientes."
+                      : "Consulte transações e execute ações de simulação."}
+                  </p>
+                </div>
 
                 <button
                   type="button"
-                  onClick={() => setPage((current) => current + 1)}
-                  disabled={page >= pagination.totalPages}
-                  aria-label="Próxima página"
+                  className="admin-refresh-button"
+                  onClick={() => {
+                    setLoading(true);
+                    setError("");
+                    setRetry((current) => current + 1);
+                  }}
+                  disabled={loading}
+                  aria-label="Atualizar lista"
                 >
-                  <ChevronRight size={18} />
+                  <RefreshCw size={17} />
+                  Atualizar
                 </button>
               </div>
-            </div>
-          )}
-        </div>
 
-        </>
+              <div className="admin-filters">
+                <label htmlFor="admin-status-filter">Filtrar por situação</label>
+
+                <select
+                  id="admin-status-filter"
+                  value={tab === "orders" ? orderStatus : paymentStatus}
+                  onChange={(event) => {
+                    if (tab === "orders") {
+                      setOrderStatus(event.target.value);
+                    } else {
+                      setPaymentStatus(event.target.value);
+                    }
+
+                    setLoading(true);
+                    setError("");
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Todas as situações</option>
+
+                  {tab === "orders" ? (
+                    <>
+                      <option value="PENDING">Aguardando pagamento</option>
+                      <option value="PAID">Pago</option>
+                      <option value="CANCELLED">Cancelado</option>
+                      <option value="EXPIRED">Expirado</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="PENDING">Pendente</option>
+                      <option value="PROCESSING">Processando</option>
+                      <option value="APPROVED">Aprovado</option>
+                      <option value="DECLINED">Recusado</option>
+                      <option value="CANCELLED">Cancelado</option>
+                      <option value="EXPIRED">Expirado</option>
+                      <option value="FAILED">Falha</option>
+                    </>
+                  )}
+                </select>
+              </div>
+
+              {error && (
+                <div className="admin-error" role="alert">
+                  <p>{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoading(true);
+                      setError("");
+                      setRetry((current) => current + 1);
+                    }}
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="admin-feedback">
+                  <LoaderCircle className="loading-spinner" size={30} />
+                  <p>Carregando registros...</p>
+                </div>
+              ) : !error && tab === "orders" && orders.length === 0 ? (
+                <div className="admin-empty">
+                  <ClipboardList size={30} />
+                  <p>Nenhum pedido encontrado.</p>
+                </div>
+              ) : !error && tab === "payments" && payments.length === 0 ? (
+                <div className="admin-empty">
+                  <CreditCard size={30} />
+                  <p>Nenhum pagamento encontrado.</p>
+                </div>
+              ) : !error && tab === "orders" ? (
+                <div className="admin-table-wrapper">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Pedido</th>
+                        <th>Cliente</th>
+                        <th>Data</th>
+                        <th>Produtos</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {orders.map((order) => (
+                        <tr key={order.id}>
+                          <td className="admin-id-cell">#{shortId(order.id)}</td>
+                          <td>
+                            <strong>{order.user.name}</strong>
+                            <small>{order.user.email}</small>
+                          </td>
+                          <td>{formatDate(order.createdAt)}</td>
+                          <td>{order._count.items}</td>
+                          <td className="admin-price-cell">{formatPrice(order.total)}</td>
+                          <td>
+                            <span className={`admin-status admin-status--${order.status}`}>
+                              {orderStatusLabels[order.status]}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-view-button"
+                              onClick={() => void openOrder(order.id)}
+                            >
+                              <Eye size={16} />
+                              Detalhes
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : !error ? (
+                <div className="admin-table-wrapper">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Pagamento</th>
+                        <th>Pedido</th>
+                        <th>Cliente</th>
+                        <th>Data</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {payments.map((payment) => (
+                        <tr key={payment.id}>
+                          <td className="admin-id-cell">#{shortId(payment.id)}</td>
+                          <td className="admin-id-cell">#{shortId(payment.order.id)}</td>
+                          <td>
+                            <strong>{payment.order.user.name}</strong>
+                            <small>{payment.order.user.email}</small>
+                          </td>
+                          <td>{formatDate(payment.createdAt)}</td>
+                          <td className="admin-price-cell">{formatPrice(payment.amount)}</td>
+                          <td>
+                            <span className={`admin-status admin-status--${payment.status}`}>
+                              {paymentStatusLabels[payment.status]}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="admin-view-button"
+                              onClick={() => void openPayment(payment.id)}
+                            >
+                              <Eye size={16} />
+                              Detalhes
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
+              {!loading && !error && pagination && pagination.totalPages > 1 && (
+                <div className="admin-pagination">
+                  <span>
+                    {pagination.totalItems} registros · Página {page} de {pagination.totalPages}
+                  </span>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoading(true);
+                        setPage((current) => current - 1);
+                      }}
+                      disabled={page <= 1}
+                      aria-label="Página anterior"
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoading(true);
+                        setPage((current) => current + 1);
+                      }}
+                      disabled={page >= pagination.totalPages}
+                      aria-label="Próxima página"
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
         )}
 
         {(detailLoading || detailError || activeDetail) && (
