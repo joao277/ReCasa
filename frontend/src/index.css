@@ -758,3 +758,38 @@ button {
     padding: 32px 23px;
   }
 }
+
+.header-user-name {
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--green-800);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-logout-button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+@media (max-width: 600px) {
+  .header-user-name {
+    display: none;
+  }
+
+  .header-logout-button {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .header-logout-button span {
+    display: none;
+  }
+}
+

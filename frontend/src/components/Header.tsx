@@ -1,7 +1,18 @@
 import { Link, NavLink } from "react-router-dom";
-import { House, Search, UserRound } from "lucide-react";
+import { House, Search, UserRound, LogOut } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
 
 function Header() {
+  const { user, loading, logout } = useAuth();
+
+  async function handleLogout() {
+    try {
+      await logout();
+    } catch {
+      // A sessão local é encerrada mesmo se a API estiver indisponível.
+    }
+  }
+
   return (
     <header className="site-header">
       <div className="header-container">
@@ -27,14 +38,40 @@ function Header() {
         </nav>
 
         <div className="header-actions">
-          <Link to="/produtos" className="header-search" aria-label="Buscar produtos">
+          <Link
+            to="/produtos"
+            className="header-search"
+            aria-label="Buscar produtos"
+          >
             <Search size={19} />
           </Link>
 
-          <Link to="/login" className="account-button">
-            <UserRound size={18} />
-            <span>Minha conta</span>
-          </Link>
+          {loading ? (
+            <span className="account-button">
+              <UserRound size={18} />
+            </span>
+          ) : user ? (
+            <>
+              <span className="header-user-name">
+                Olá, {user.name.split(" ")[0]}
+              </span>
+
+              <button
+                type="button"
+                className="account-button header-logout-button"
+                onClick={handleLogout}
+                aria-label="Sair da conta"
+              >
+                <LogOut size={18} />
+                <span>Sair</span>
+              </button>
+            </>
+          ) : (
+            <Link to="/login" className="account-button">
+              <UserRound size={18} />
+              <span>Minha conta</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>
