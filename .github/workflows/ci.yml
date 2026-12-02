@@ -1,0 +1,105 @@
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend - Build e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: recasa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d recasa_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/recasa_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/recasa_test?schema=public
+      JWT_SECRET: recasa-ci-secret-key-with-more-than-32-characters
+      JWT_EXPIRES_IN: 15m
+      FRONTEND_URLS: http://localhost:5173
+      COOKIE_SAME_SITE: lax
+      COOKIE_SECURE: "false"
+      JUNTOS_SEFAZ_TOKEN: recasa-ci-test-token
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependências
+        working-directory: backend
+        run: npm ci
+
+      - name: Gerar Prisma Client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Aplicar migrations
+        working-directory: backend
+        run: npx prisma migrate deploy
+
+      - name: Executar testes
+        working-directory: backend
+        run: npm test
+
+      - name: Compilar backend
+        working-directory: backend
+        run: npm run build
+
+  frontend:
+    name: Frontend - Lint e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verificar código com ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Compilar frontend
+        working-directory: frontend
+        run: npm run build
