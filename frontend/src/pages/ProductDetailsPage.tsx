@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, PackageOpen } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, PackageOpen, ShoppingBag } from "lucide-react";
 import { api } from "../services/api";
+import { useCart } from "../contexts/CartContext";
 import type { ApiSuccessResponse } from "../types/api";
 import type { Product } from "../types/product";
 import "./ProductDetailsPage.css";
+import "./ProductCartActions.css";
 
 const conditionLabels = {
   EXCELLENT: "Excelente",
@@ -27,11 +29,13 @@ function formatPrice(price: string) {
 
 function ProductDetailsPage() {
   const { id } = useParams();
+  const { addItem, hasItem } = useCart();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cartFeedback, setCartFeedback] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -41,6 +45,7 @@ function ProductDetailsPage() {
       setError("");
       setProduct(null);
       setSelectedImageIndex(0);
+      setCartFeedback("");
 
       try {
         if (!id) {
@@ -92,6 +97,20 @@ function ProductDetailsPage() {
     );
   }
 
+  function handleAddToCart() {
+    if (!product) return;
+
+    const result = addItem(product);
+
+    if (result === "added") {
+      setCartFeedback("Produto adicionado ao carrinho com sucesso.");
+    } else if (result === "exists") {
+      setCartFeedback("Este produto já está no seu carrinho.");
+    } else {
+      setCartFeedback("Este produto não está mais disponível.");
+    }
+  }
+
   if (loading) {
     return (
       <section className="inner-page product-details-page">
@@ -132,6 +151,7 @@ function ProductDetailsPage() {
 
   const selectedImage = product.images[selectedImageIndex];
   const hasMultipleImages = product.images.length > 1;
+  const isInCart = hasItem(product.id);
 
   return (
     <section className="inner-page product-details-page">
@@ -250,6 +270,32 @@ function ProductDetailsPage() {
                     : "Este produto já foi vendido."}
               </p>
             </div>
+
+            {product.status === "AVAILABLE" && (
+              <div className="product-cart-actions">
+                {isInCart ? (
+                  <Link to="/carrinho" className="product-add-cart-button">
+                    <ShoppingBag size={18} />
+                    Ver carrinho
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="product-add-cart-button"
+                    onClick={handleAddToCart}
+                  >
+                    <ShoppingBag size={18} />
+                    Adicionar ao carrinho
+                  </button>
+                )}
+
+                {cartFeedback && (
+                  <p className="product-cart-feedback" role="status">
+                    {cartFeedback}
+                  </p>
+                )}
+              </div>
+            )}
 
             <Link to="/produtos" className="product-continue-link">
               Continuar explorando produtos

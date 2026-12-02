@@ -1,9 +1,12 @@
 import { Link, NavLink } from "react-router-dom";
-import { House, Search, UserRound, LogOut } from "lucide-react";
+import { House, Search, UserRound, LogOut, ShoppingBag } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { useCart } from "../contexts/CartContext";
+import "./Header.css";
 
 function Header() {
   const { user, loading, logout } = useAuth();
+  const { itemCount } = useCart();
 
   async function handleLogout() {
     try {
@@ -44,6 +47,18 @@ function Header() {
             aria-label="Buscar produtos"
           >
             <Search size={19} />
+          </Link>
+
+          <Link
+            to="/carrinho"
+            className="header-cart"
+            aria-label={`Carrinho com ${itemCount} produtos`}
+          >
+            <ShoppingBag size={19} />
+
+            {itemCount > 0 && (
+              <span className="header-cart-count">{itemCount}</span>
+            )}
           </Link>
 
           {loading ? (
