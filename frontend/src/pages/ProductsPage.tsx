@@ -202,38 +202,45 @@ function ProductsPage() {
                   product.images[0];
 
                 return (
-                  <article className="product-card" key={product.id}>
-                    <div className="product-image">
-                      {mainImage ? (
-                        <img
-                          src={mainImage.url}
-                          alt={product.name}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="product-no-image">
-                          <PackageOpen size={38} />
-                          <span>Imagem indisponível</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="product-card-content">
-                      <span className="product-condition">
-                        {conditionLabels[product.condition]}
-                      </span>
-
-                      <h3>{product.name}</h3>
-
-                      <p className="product-description">
-                        {product.description}
-                      </p>
-
-                      <div className="product-card-footer">
-                        <strong>{formatPrice(product.price)}</strong>
+                  <Link
+                    to={`/produtos/${product.id}`}
+                    className="product-card-link"
+                    key={product.id}
+                    aria-label={`Ver detalhes de ${product.name}`}
+                  >
+                    <article className="product-card">
+                      <div className="product-image">
+                        {mainImage ? (
+                          <img
+                            src={mainImage.url}
+                            alt={product.name}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="product-no-image">
+                            <PackageOpen size={38} />
+                            <span>Imagem indisponível</span>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  </article>
+
+                      <div className="product-card-content">
+                        <span className="product-condition">
+                          {conditionLabels[product.condition]}
+                        </span>
+
+                        <h3>{product.name}</h3>
+
+                        <p className="product-description">
+                          {product.description}
+                        </p>
+
+                        <div className="product-card-footer">
+                          <strong>{formatPrice(product.price)}</strong>
+                        </div>
+                      </div>
+                    </article>
+                  </Link>
                 );
               })}
             </div>
