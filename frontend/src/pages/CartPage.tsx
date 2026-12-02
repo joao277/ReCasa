@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, LoaderCircle, PackageOpen, ShoppingBag, Trash2 } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
-import { useCart } from "../contexts/CartContext";
+import { useAuth } from "../contexts/useAuth";
+import { useCart } from "../contexts/useCart";
 import { api } from "../services/api";
 import type { ApiSuccessResponse } from "../types/api";
 import type { Order } from "../types/order";

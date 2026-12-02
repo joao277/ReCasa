@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { UserRound, LockKeyhole, Mail, User, LoaderCircle } from "lucide-react";
 import { api } from "../services/api";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../contexts/useAuth";
 import type { ApiSuccessResponse } from "../types/api";
 import "./LoginPage.css";
 

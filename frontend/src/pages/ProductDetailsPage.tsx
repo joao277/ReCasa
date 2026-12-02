@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, LoaderCircle, PackageOpen, ShoppingBag } from "lucide-react";
 import { api } from "../services/api";
-import { useCart } from "../contexts/CartContext";
+import { useCart } from "../contexts/useCart";
 import type { ApiSuccessResponse } from "../types/api";
 import type { Product } from "../types/product";
 import "./ProductDetailsPage.css";

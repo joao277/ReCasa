@@ -1,7 +1,7 @@
 import { Link, NavLink } from "react-router-dom";
 import { House, Search, UserRound, LogOut, ShoppingBag, ShieldCheck } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
-import { useCart } from "../contexts/CartContext";
+import { useAuth } from "../contexts/useAuth";
+import { useCart } from "../contexts/useCart";
 import "./Header.css";
 
 function Header() {

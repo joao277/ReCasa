@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Edit, ImagePlus, LoaderCircle, Package, Plus, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../contexts/useAuth";
 import { api } from "../services/api";
 import type { ApiListResponse, ApiSuccessResponse } from "../types/api";
 import type { Product, ProductCondition } from "../types/product";

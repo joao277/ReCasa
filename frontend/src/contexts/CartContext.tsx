@@ -1,22 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CartContext, type CartItem } from "./CartContext.types";
 import type { Product } from "../types/product";
-
-export type CartItem = Pick<
-  Product,
-  "id" | "name" | "description" | "price" | "condition" | "images" | "status"
->;
-
-interface CartContextData {
-  items: CartItem[];
-  itemCount: number;
-  total: number;
-  addItem: (product: Product) => "added" | "exists" | "unavailable";
-  removeItem: (productId: string) => void;
-  clearCart: () => void;
-  hasItem: (productId: string) => boolean;
-}
-
-const CartContext = createContext<CartContextData | undefined>(undefined);
 
 const CART_STORAGE_KEY = "recasa-cart";
 
@@ -112,14 +96,4 @@ export function CartProvider({ children }: CartProviderProps) {
       {children}
     </CartContext.Provider>
   );
-}
-
-export function useCart() {
-  const context = useContext(CartContext);
-
-  if (!context) {
-    throw new Error("useCart deve ser utilizado dentro de CartProvider.");
-  }
-
-  return context;
 }

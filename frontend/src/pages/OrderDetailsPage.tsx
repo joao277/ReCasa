@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, CheckCircle2, Clock3, Copy, LoaderCircle, Package, PackageOpen, QrCode, RefreshCw, XCircle } from "lucide-react";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../contexts/useAuth";
 import { api, apiRequest } from "../services/api";
 import type { ApiSuccessResponse } from "../types/api";
 import type { Order, OrderPayment, OrderStatus, PaymentStatus } from "../types/order";
