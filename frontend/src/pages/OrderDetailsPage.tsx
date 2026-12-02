@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Clock3, LoaderCircle, Package, PackageOpen } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Clock3, Copy, LoaderCircle, Package, PackageOpen, QrCode, RefreshCw } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { api } from "../services/api";
+import { api, apiRequest } from "../services/api";
 import type { ApiSuccessResponse } from "../types/api";
-import type { Order, OrderStatus } from "../types/order";
+import type { Order, OrderPayment, OrderStatus, PaymentStatus } from "../types/order";
 import "./OrderDetailsPage.css";
 
 const orderStatusLabels: Record<OrderStatus, string> = {
@@ -14,11 +14,28 @@ const orderStatusLabels: Record<OrderStatus, string> = {
   EXPIRED: "Expirado",
 };
 
+const paymentStatusLabels: Record<PaymentStatus, string> = {
+  PENDING: "Aguardando pagamento",
+  PROCESSING: "Em processamento",
+  APPROVED: "Aprovado",
+  DECLINED: "Recusado",
+  CANCELLED: "Cancelado",
+  EXPIRED: "Expirado",
+  FAILED: "Falha no pagamento",
+};
+
 const conditionLabels = {
   EXCELLENT: "Excelente",
   GOOD: "Bom",
   FAIR: "Regular",
 };
+
+const retryablePaymentStatuses: PaymentStatus[] = [
+  "FAILED",
+  "DECLINED",
+  "CANCELLED",
+  "EXPIRED",
+];
 
 function formatPrice(price: number | string) {
   return Number(price).toLocaleString("pt-BR", {
@@ -40,8 +57,48 @@ function OrderDetailsPage() {
   const { user, loading: authLoading } = useAuth();
 
   const [order, setOrder] = useState<Order | null>(null);
+  const [payment, setPayment] = useState<OrderPayment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [paymentLoading, setPaymentLoading] = useState(false);
   const [error, setError] = useState("");
+  const [paymentError, setPaymentError] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const loadOrder = useCallback(async (showLoading = true): Promise<Order | null> => {
+    if (showLoading) {
+      setLoading(true);
+    }
+
+    setError("");
+
+    try {
+      if (!id) {
+        throw new Error("Identificador do pedido inválido.");
+      }
+
+      const response = await api.get<ApiSuccessResponse<Order>>(
+        `/orders/${id}`
+      );
+
+      setOrder(response.data);
+      setPayment(response.data.payments?.[0] ?? null);
+
+      return response.data;
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível carregar o pedido."
+      );
+
+      return null;
+    } finally {
+      if (showLoading) {
+        setLoading(false);
+      }
+    }
+  }, [id]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -54,45 +111,85 @@ function OrderDetailsPage() {
       return;
     }
 
-    let active = true;
+    void loadOrder();
+  }, [id, user, authLoading, navigate, loadOrder]);
 
-    async function loadOrder() {
-      setLoading(true);
-      setError("");
+  async function handleCreatePix() {
+    if (!order || paymentLoading) return;
 
-      try {
-        if (!id) {
-          throw new Error("Identificador do pedido inválido.");
-        }
+    setPaymentError("");
+    setCopied(false);
+    setPaymentLoading(true);
 
-        const response = await api.get<ApiSuccessResponse<Order>>(
-          `/orders/${id}`
-        );
+    const key = idempotencyKey || crypto.randomUUID().replace(/-/g, "");
 
-        if (active) {
-          setOrder(response.data);
+    setIdempotencyKey(key);
+
+    try {
+      const response = await apiRequest<ApiSuccessResponse<OrderPayment>>(
+        `/payments/orders/${order.id}/pix`,
+        {
+          method: "POST",
+          headers: {
+            "Idempotency-Key": key,
+          },
         }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Não foi possível carregar o pedido."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+      );
+
+      setPayment(response.data);
+      setIdempotencyKey("");
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível gerar o Pix. Consulte a situação do pagamento."
+      );
+
+      const refreshedOrder = await loadOrder(false);
+      const latestPayment = refreshedOrder?.payments?.[0];
+
+      if (
+        latestPayment &&
+        retryablePaymentStatuses.includes(latestPayment.status)
+      ) {
+        setIdempotencyKey("");
       }
+    } finally {
+      setPaymentLoading(false);
     }
+  }
 
-    loadOrder();
+  async function handleCopyPixCode() {
+    if (!payment?.pixCode) return;
 
-    return () => {
-      active = false;
-    };
-  }, [id, user, authLoading, navigate]);
+    try {
+      await navigator.clipboard.writeText(payment.pixCode);
+      setCopied(true);
+      setPaymentError("");
+    } catch {
+      setPaymentError(
+        "Não foi possível copiar automaticamente. Selecione e copie o código Pix manualmente."
+      );
+    }
+  }
+
+  async function handleRefresh() {
+    setPaymentError("");
+    setCopied(false);
+    await loadOrder();
+  }
+
+  const orderExpired = order
+    ? new Date(order.expiresAt).getTime() <= Date.now()
+    : false;
+
+  const canCreatePix =
+    order?.status === "PENDING" &&
+    !orderExpired &&
+    (!payment || retryablePaymentStatuses.includes(payment.status));
+
+  const hasPendingPayment = payment?.status === "PENDING";
+  const paymentProcessing = payment?.status === "PROCESSING";
 
   if (authLoading || loading) {
     return (
@@ -145,10 +242,10 @@ function OrderDetailsPage() {
 
           <span className="eyebrow">ReCasa</span>
 
-          <h1>Pedido criado com sucesso!</h1>
+          <h1>Detalhes do pedido</h1>
 
           <p>
-            Seus produtos foram reservados. Agora falta concluir o pagamento.
+            Acompanhe os produtos reservados e a situação do seu pagamento.
           </p>
         </div>
 
@@ -221,22 +318,187 @@ function OrderDetailsPage() {
             <strong>{formatPrice(order.total)}</strong>
           </div>
 
-          {order.status === "PENDING" && (
-            <div className="order-next-step">
-              <Clock3 size={20} />
+          <div className="order-details-divider" />
+
+          <div className="payment-section">
+            <div className="payment-section-heading">
+              <div className="payment-section-icon">
+                <QrCode size={22} />
+              </div>
+
               <div>
-                <strong>Próxima etapa: pagamento Pix</strong>
+                <h2>Pagamento via Pix</h2>
                 <p>
-                  A reserva tem duração de 15 minutos. A próxima etapa
-                  permitirá gerar os dados de pagamento.
+                  Gere os dados de pagamento para concluir seu pedido.
                 </p>
               </div>
             </div>
-          )}
+
+            {payment && (
+              <div className="payment-status-container">
+                <span className="payment-status-label">
+                  Situação do pagamento
+                </span>
+
+                <span
+                  className={`payment-status payment-status--${payment.status}`}
+                >
+                  {paymentStatusLabels[payment.status]}
+                </span>
+              </div>
+            )}
+
+            {hasPendingPayment && payment?.pixCode && (
+              <div className="pix-code-container">
+                <label htmlFor="pix-code">
+                  Código Pix copia e cola
+                </label>
+
+                <textarea
+                  id="pix-code"
+                  className="pix-code-input"
+                  value={payment.pixCode}
+                  readOnly
+                  rows={4}
+                />
+
+                <button
+                  type="button"
+                  className="pix-copy-button"
+                  onClick={handleCopyPixCode}
+                >
+                  {copied ? <Check size={17} /> : <Copy size={17} />}
+                  {copied ? "Código copiado" : "Copiar código Pix"}
+                </button>
+
+                {payment.pixExpiresAt && (
+                  <p className="pix-expiration">
+                    <Clock3 size={15} />
+                    Código válido até {formatDate(payment.pixExpiresAt)}.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {paymentProcessing && (
+              <div className="payment-information payment-information--warning">
+                <LoaderCircle size={19} className="loading-spinner" />
+                <div>
+                  <strong>Pagamento em processamento</strong>
+                  <p>
+                    O resultado da solicitação ainda não foi confirmado.
+                    Atualize a situação antes de realizar qualquer outra ação.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {payment && payment.status === "APPROVED" && (
+              <div className="payment-information payment-information--success">
+                <CheckCircle2 size={19} />
+                <div>
+                  <strong>Pagamento aprovado</strong>
+                  <p>O pagamento foi confirmado.</p>
+                </div>
+              </div>
+            )}
+
+            {payment &&
+              ["FAILED", "DECLINED", "CANCELLED", "EXPIRED"].includes(
+                payment.status
+              ) && (
+                <div className="payment-information payment-information--warning">
+                  <Clock3 size={19} />
+                  <div>
+                    <strong>
+                      {paymentStatusLabels[payment.status]}
+                    </strong>
+                    <p>
+                      {orderExpired
+                        ? "O prazo de reserva do pedido terminou."
+                        : "Se desejar, você poderá solicitar uma nova tentativa de pagamento."}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+            {!payment && order.status === "PENDING" && (
+              <div className="payment-information">
+                <Clock3 size={19} />
+                <div>
+                  <strong>Pagamento ainda não iniciado</strong>
+                  <p>
+                    Gere o Pix para continuar. Os produtos ficam reservados
+                    por até 15 minutos após a criação do pedido.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {orderExpired && order.status === "PENDING" && (
+              <div className="payment-information payment-information--warning">
+                <Clock3 size={19} />
+                <div>
+                  <strong>Prazo de reserva encerrado</strong>
+                  <p>
+                    O prazo de 15 minutos terminou. Não é mais possível iniciar
+                    um pagamento para este pedido.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {paymentError && (
+              <div className="payment-error" role="alert">
+                {paymentError}
+              </div>
+            )}
+
+            {canCreatePix && (
+              <button
+                type="button"
+                className="payment-create-button"
+                onClick={handleCreatePix}
+                disabled={paymentLoading}
+              >
+                {paymentLoading ? (
+                  <>
+                    <LoaderCircle className="loading-spinner" size={18} />
+                    Gerando Pix...
+                  </>
+                ) : payment ? (
+                  "Tentar gerar novo Pix"
+                ) : (
+                  "Gerar Pix"
+                )}
+              </button>
+            )}
+
+            {(paymentProcessing || hasPendingPayment) && (
+              <button
+                type="button"
+                className="payment-refresh-button"
+                onClick={handleRefresh}
+                disabled={paymentLoading || loading}
+              >
+                <RefreshCw size={16} />
+                Atualizar situação
+              </button>
+            )}
+
+            <div className="payment-environment-notice">
+              <strong>Ambiente de homologação</strong>
+              <p>
+                O código Pix retornado nesta integração é demonstrativo.
+                Ele não representa uma cobrança real e não pode ser utilizado
+                para realizar um pagamento.
+              </p>
+            </div>
+          </div>
 
           {order.status !== "PENDING" && (
             <div className="order-status-message">
-              Situação atual: {orderStatusLabels[order.status]}.
+              Situação atual do pedido: {orderStatusLabels[order.status]}.
             </div>
           )}
         </div>
