@@ -35,3 +35,51 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Header responsivo */
+@media (max-width: 600px) {
+  .site-header {
+    height: auto;
+    min-height: 72px;
+    padding-top: 10px;
+  }
+
+  .header-container {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .header-actions {
+    margin-left: auto;
+    gap: 10px;
+  }
+
+  .main-nav {
+    order: 3;
+    flex: 0 0 100%;
+    justify-content: center;
+    gap: clamp(14px, 5vw, 28px);
+    padding: 9px 0 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .main-nav a {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .main-nav {
+    gap: 12px;
+  }
+
+  .main-nav a {
+    font-size: 11px;
+  }
+}
