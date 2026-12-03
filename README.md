@@ -10,6 +10,8 @@ A aplicação reúne catálogo público, autenticação de clientes, carrinho de
 
 ## Sumário
 
+- [Aplicação publicada](#aplicação-publicada)
+- [Deploy e infraestrutura](#deploy-e-infraestrutura)
 - [Funcionalidades](#funcionalidades)
 - [Regras de negócio](#regras-de-negócio)
 - [Tecnologias](#tecnologias)
@@ -30,6 +32,102 @@ A aplicação reúne catálogo público, autenticação de clientes, carrinho de
 - [Integração contínua](#integração-contínua)
 - [Uso de inteligência artificial](#uso-de-inteligência-artificial)
 - [Limitações conhecidas](#limitações-conhecidas)
+
+---
+
+## Aplicação publicada
+
+O ReCasa está disponível online por meio de uma infraestrutura distribuída entre Vercel, Render e Neon.
+
+| Serviço | Endereço |
+| --- | --- |
+| Aplicação web | [https://re-casa.vercel.app/](https://re-casa.vercel.app/) |
+| API backend | [https://recasa-dp1p.onrender.com](https://recasa-dp1p.onrender.com) |
+| Swagger UI | [https://recasa-dp1p.onrender.com/api/docs](https://recasa-dp1p.onrender.com/api/docs) |
+| Especificação OpenAPI | [https://recasa-dp1p.onrender.com/api/docs.json](https://recasa-dp1p.onrender.com/api/docs.json) |
+
+A aplicação publicada utiliza o banco PostgreSQL hospedado no Neon.
+
+O gateway de pagamentos permanece configurado em ambiente de staging. Portanto, a publicação da aplicação não significa que pagamentos reais estejam habilitados.
+
+---
+
+## Deploy e infraestrutura
+
+A aplicação foi publicada utilizando serviços gerenciados:
+
+| Serviço | Plataforma | Responsabilidade |
+| --- | --- | --- |
+| Frontend | Vercel | Hospedagem da aplicação React |
+| Backend | Render | Execução da API Node.js e Express |
+| Banco de dados | Neon | Hospedagem do PostgreSQL |
+
+### Frontend — Vercel
+
+O frontend é publicado pela Vercel, com a pasta `frontend` configurada como diretório raiz do projeto.
+
+O processo de build utiliza:
+
+```bash
+npm install
+npm run build
+```
+
+A saída da compilação é gerada no diretório `dist`.
+
+O frontend utiliza a variável:
+
+```env
+VITE_API_URL=/api
+```
+
+As requisições para `/api` são encaminhadas ao backend por meio de regras de rewrite configuradas em `frontend/vercel.json`.
+
+Essa configuração permite que o navegador acesse a API pela mesma origem do frontend, facilitando o funcionamento dos cookies de autenticação.
+
+### Backend — Render
+
+O backend é executado como um Web Service no Render.
+
+Configuração de build:
+
+```bash
+npm ci --include=dev && npx prisma generate && npm run build
+```
+
+Comando de inicialização:
+
+```bash
+npm start
+```
+
+O serviço utiliza variáveis de ambiente configuradas diretamente na plataforma, incluindo as credenciais do banco, o segredo JWT e as origens permitidas.
+
+### Banco de dados — Neon
+
+O banco PostgreSQL utilizado pela aplicação publicada está hospedado no Neon.
+
+A conexão é realizada por meio da variável `DATABASE_URL`, configurada no ambiente do backend.
+
+As migrations versionadas do Prisma foram aplicadas ao banco remoto, mantendo a estrutura do banco alinhada ao schema do projeto.
+
+Credenciais e strings de conexão não são armazenadas no repositório.
+
+### Configurações de produção
+
+As principais configurações utilizadas no ambiente publicado incluem:
+
+| Variável | Finalidade |
+| --- | --- |
+| `NODE_ENV` | Define o ambiente como `production`. |
+| `DATABASE_URL` | Conecta o backend ao PostgreSQL hospedado no Neon. |
+| `JWT_SECRET` | Segredo utilizado para assinar e verificar os tokens JWT. |
+| `FRONTEND_URLS` | Define as origens permitidas para comunicação com o frontend. |
+| `API_ORIGIN` | Define a origem pública da API. |
+| `COOKIE_SAME_SITE` | Configura a política de envio dos cookies. |
+| `COOKIE_SECURE` | Exige HTTPS para o envio dos cookies. |
+
+As variáveis são configuradas diretamente nos painéis das plataformas de hospedagem. Valores secretos não devem ser enviados ao GitHub.
 
 ---
 
@@ -398,6 +496,14 @@ O script:
 - Gera o hash da senha com bcrypt.
 - Cria o usuário com perfil `ADMIN`.
 - Não promove automaticamente um usuário `CUSTOMER` para administrador; se o e-mail já pertencer a um cliente, a operação é interrompida.
+
+### Criando o administrador no ambiente publicado
+
+Para criar um administrador no banco remoto, o script `db:admin` deve ser executado com a variável `DATABASE_URL` apontando para o banco PostgreSQL utilizado pelo ambiente publicado.
+
+As variáveis `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD` também devem estar disponíveis durante a execução.
+
+A criação do administrador é feita diretamente no banco remoto, sem necessidade de disponibilizar uma rota pública para essa operação.
 
 ---
 
@@ -804,5 +910,7 @@ O uso dessas ferramentas teve como objetivo apoiar a pesquisa e o aprendizado, c
 
 - O gateway Pix está configurado para staging; não há processamento de pagamentos reais.
 - As ações de aprovação, recusa, cancelamento e expiração são simulações administrativas do ambiente demonstrativo.
-- O projeto ainda não está publicado em ambiente de produção.
+- A aplicação está publicada em ambiente demonstrativo, utilizando os planos gratuitos das plataformas de hospedagem.
+- O serviço gratuito do Render pode entrar em suspensão após um período sem requisições. O primeiro acesso após esse período pode apresentar maior tempo de resposta.
+- O ambiente gratuito do Neon possui limites de utilização e armazenamento.
 - O carrinho é armazenado localmente no navegador; a disponibilidade e os preços são revalidados pelo backend no checkout.
